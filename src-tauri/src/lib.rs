@@ -135,6 +135,7 @@ mod tests {
         Connection::open(&p).unwrap().execute_batch("CREATE TABLE t(a)").unwrap();
         let c = read_only(&p).unwrap();
         assert!(run_query(&c, "INSERT INTO t VALUES(1)", &[]).is_err());
+        drop(c); // Windows does not delete open files
         std::fs::remove_file(p).unwrap();
     }
 }
