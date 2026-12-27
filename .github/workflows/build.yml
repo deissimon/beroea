@@ -90,5 +90,5 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with: { pattern: beroea-*, path: files, merge-multiple: true }
-      - run: cd files && sha256sum * > SHA256SUMS && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Beroea $GITHUB_REF_NAME" --generate-notes *
+      - run: mkdir out && find files -type f -exec mv -n -t out {} + && cd out && sha256sum * > SHA256SUMS && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Beroea $GITHUB_REF_NAME" --generate-notes *
         env: { GH_TOKEN: '${{ github.token }}' }

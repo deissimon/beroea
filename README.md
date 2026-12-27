@@ -40,7 +40,7 @@ If you need current commentaries or the apparatus, Logos is the better tool.
 - The Septuagint and Vulgate are renumbered to the King James verse numbers with STEPBible's table; the number of the edition is shown beside each moved verse. Additions without a counterpart (Psalm 151, Daniel 13–14, the additions to Esther in the Vulgate) and the apocryphal books are not included. 81% of the Septuagint's words are linked to a Greek headword, by comparing word forms with the New Testament.
 - The sync file is not encrypted. In browsers, sync needs Chrome or Edge on a computer.
 - Commentaries are almost all in English; only two are German.
-- The web version downloads 119 MB at first start, and 188 MB more for the library if you want it.
+- The web version downloads 122 MB at first start, and 188 MB more for the library if you want it.
 - The web version can be open in one tab at a time.
 
 ## Build it
