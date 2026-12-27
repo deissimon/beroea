@@ -1,0 +1,11 @@
+node_modules
+dist/
+dist-app/
+data/raw
+data/dist
+public/data
+src-tauri/target
+src-tauri/gen/schemas
+test-results
+playwright-report
+*.log

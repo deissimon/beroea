@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "noEmit": true, "skipLibCheck": true,
+    "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "resolveJsonModule": true,
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "WebWorker"], "types": ["vite/client", "svelte"]
+  },
+  "include": ["src"]
+}

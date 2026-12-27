@@ -1,0 +1,66 @@
+/* Blue, purple, scarlet and fine linen (Exodus 26): blue acts, purple is the original text, scarlet is yours. */
+:root {
+  color-scheme: light;
+  --rail: #16305f; --rail-ink: #c5d3ee; --rail-on: #2a4c8c;
+  --desk: #dfe4ec; --page: #fdfdfe; --well: #f1f4f8; --line: #d3dae5;
+  --ink: #19203a; --soft: #56607a;
+  --blue: #1f4fa3; --blue-wash: #dfe9fa; --purple: #74307a; --purple-wash: #f3e4f4; --scarlet: #b3282d;
+  --hit: #ffe28a; --thread: #1f4fa3;
+  --m-gold: #ffe9a8; --m-leaf: #cfeacb; --m-blue: #cfe2fd; --m-purple: #ead3ee; --m-scarlet: #ffd3cd;
+  --serif: 'Gentium Book Plus', 'Noto Serif Hebrew', serif; --sans: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  --size: 19px;
+}
+[data-theme='dark'] {
+  color-scheme: dark;
+  --rail: #0b1633; --rail-ink: #a9bbdf; --rail-on: #213a70;
+  --desk: #0a1022; --page: #141c33; --well: #1c2643; --line: #2c385b;
+  --ink: #e6eaf5; --soft: #a0abc8;
+  --blue: #91b6fb; --blue-wash: #22355f; --purple: #dda6e2; --purple-wash: #3a2547; --scarlet: #ff9287;
+  --hit: #6d5714; --thread: #91b6fb;
+  --m-gold: #5a4a17; --m-leaf: #26492f; --m-blue: #24437a; --m-purple: #50305c; --m-scarlet: #6a2f33;
+}
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; margin: 0; }
+body { font: 15px/1.45 var(--sans); color: var(--ink); background: var(--desk); overflow: hidden; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+a { color: var(--blue); }
+a[data-r], a[data-k] { cursor: pointer; text-decoration: none; }
+a[data-r]:hover, a[data-k]:hover { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; border-radius: 4px; }
+h2, h3, p { margin: 0; }
+::selection { background: color-mix(in srgb, var(--blue) 28%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--soft) 45%, transparent) transparent; }
+
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 4px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--page); }
+.btn:hover { background: var(--well); }
+.btn.main { background: var(--blue); border-color: var(--blue); color: var(--page); font-weight: 600; }
+.icon { display: inline-grid; place-items: center; min-width: 30px; height: 30px; border-radius: 6px; color: var(--soft); }
+.icon:hover:not(:disabled) { background: var(--well); color: var(--ink); }
+.icon:disabled { opacity: .35; cursor: default; }
+.icon.on { background: var(--blue-wash); color: var(--blue); }
+.field { width: 100%; min-height: 36px; padding: 6px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--page); }
+.field::placeholder { color: var(--soft); opacity: 1; }
+.soft { color: var(--soft); }
+.scroll { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 48px; }
+.sect { margin-top: 26px; }
+.sect:first-child { margin-top: 4px; }
+.sect > h3, details.sect > summary { font-size: 16px; font-weight: 700; margin-bottom: 8px; }
+details.sect > summary { cursor: pointer; }
+.read { font-family: var(--serif); font-size: calc(var(--size) * .92); line-height: 1.55; }
+.read p + p { margin-top: .6em; }
+.he { font-family: 'Noto Serif Hebrew', serif; direction: rtl; unicode-bidi: isolate; }
+.gr { font-family: 'Gentium Book Plus', serif; }
+.orig { color: var(--purple); }
+.row { display: block; width: 100%; padding: 8px 10px; margin: 0 -10px; width: calc(100% + 20px); border-radius: 7px; }
+.row:hover { background: var(--well); }
+.ref { color: var(--blue); font-weight: 600; font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; }
+mark, .hit { background: var(--hit); color: inherit; border-radius: 2px; }
+.empty { color: var(--soft); max-width: 46ch; padding: 18px 0; }
+.thr { background: color-mix(in srgb, var(--thread) 20%, transparent); box-shadow: 0 2px 0 var(--thread); border-radius: 2px 2px 0 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 99px; background: var(--page); }
+.chip:hover { border-color: var(--blue); }
+.chip.on { background: var(--blue-wash); border-color: var(--blue); color: var(--blue); }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+@media print { .rail, .bar, .omni, .tools { display: none !important; } body { overflow: visible; } }

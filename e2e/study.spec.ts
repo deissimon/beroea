@@ -1,0 +1,69 @@
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+const errors: string[] = [];
+test.beforeEach(async ({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.locator('.vn').first().waitFor(); });
+test.afterEach(() => expect(errors).toEqual([]));
+const omni = async (page: Page, text: string) => { await page.keyboard.press('/'); await page.keyboard.type(text); await expect(page.getByRole('option').first()).toBeVisible(); };
+
+test('a reference in the omnibox opens the passage and selects the verse', async ({ page }) => {
+  await omni(page, 'röm 8,28'); await page.keyboard.press('Enter');
+  await expect(page.locator('.where')).toHaveText('Römer 8');
+  await expect(page.locator('.v.picked')).toContainText('denen, die Gott lieben');
+  await expect(page.locator('.v.picked')).toBeInViewport();
+});
+test('a click on a translated word opens the original word', async ({ page }) => {
+  await page.locator('.v .w', { hasText: 'Gnade' }).first().click();
+  await expect(page.locator('.lemma')).toHaveText('χάρις');
+  await expect(page.locator('.gloss')).toHaveText('Gnade');
+  await page.locator('.rend button', { hasText: 'Dank' }).first().click();
+  await expect(page.getByRole('region', { name: 'Wort', exact: true }).locator('li .hit').first()).toHaveText(/dank/i);
+});
+test('the thread joins the same word across translations', async ({ page }) => {
+  await page.getByRole('button', { name: 'LUT', exact: true }).click();
+  await page.getByText('King James Version').click(); await page.getByText('Greek New Testament').click(); await page.keyboard.press('Escape');
+  await expect(page.locator('.heads b')).toHaveText(['LUT', 'KJV', 'GNT']);
+  await page.locator('[data-n="43001001"] .w', { hasText: 'Wort' }).first().hover();
+  const lit = await page.locator('.thr').allTextContents();
+  expect(lit).toContain('Wort'); expect(lit).toContain('Word'); expect(lit).toContain('λόγος,');
+});
+test('Hebrew runs right to left with glosses from Luther', async ({ page }) => {
+  await omni(page, '1. Mose 1'); await page.keyboard.press('Enter');
+  await page.getByLabel('Mit Urtext Wort für Wort').click();
+  const first = page.locator('.inter').first(); await expect(first).toHaveAttribute('dir', 'rtl');
+  await expect(first.locator('.iw').first()).toContainText('Anfang');
+  const [a, b] = [await first.locator('.iw').nth(0).boundingBox(), await first.locator('.iw').nth(1).boundingBox()]; expect(a!.x).toBeGreaterThan(b!.x);
+});
+test('highlight, note and copy survive a reload', async ({ page }) => {
+  await page.locator('.vn', { hasText: /^3$/ }).click();
+  await page.getByLabel('Markieren gold').click(); await expect(page.locator('.v[data-color="gold"]').first()).toContainText('Alle Dinge');
+  await page.getByRole('toolbar').getByLabel('Notiz').click();
+  await page.getByLabel('Text', { exact: true }).fill('Siehe Kol 1,16 **wichtig**'); await page.waitForTimeout(800); await page.reload();
+  await expect(page.locator('.v[data-color="gold"]').first()).toBeVisible();
+  await expect(page.locator('.md a[data-r]')).toHaveText('Kol 1,16'); await expect(page.locator('.md b')).toHaveText('wichtig');
+});
+test('search narrows by book and explains an empty result', async ({ page }) => {
+  await page.keyboard.press('4'); const f = page.getByLabel('Suchbegriff'); await f.fill('"das wort des herrn"'); await f.press('Enter');
+  await expect(page.locator('.sum b')).not.toHaveText('0'); const all = await page.locator('.sum b').textContent();
+  await page.getByRole('button', { name: /^Jeremia: / }).click(); await expect(page.locator('.sum b')).not.toHaveText(all!);
+  await f.fill('xyzabc'); await f.press('Enter'); await expect(page.getByText('Nichts gefunden')).toBeVisible();
+});
+test('people, map and back', async ({ page }) => {
+  await omni(page, 'Paulus'); await page.getByRole('option', { name: /Paulus.*Person/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Paulus' })).toBeVisible();
+  await page.keyboard.press('6'); await page.getByLabel('Ort finden', { exact: true }).fill('Ephe'); await page.locator('.res button').first().click();
+  await expect(page.locator('.card')).toContainText('Ephesus');
+});
+test('English interface', async ({ page }) => {
+  await page.getByLabel('Einstellungen').click(); await page.getByRole('button', { name: 'English' }).click(); await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeVisible(); await expect(page.locator('.where')).toHaveText('John 1');
+});
+for (const theme of ['light', 'dark'] as const) test(`accessible in ${theme}`, async ({ page }) => {
+  await page.emulateMedia({ colorScheme: theme }); await page.locator('.v .w').first().click(); await expect(page.locator('.lemma')).toBeVisible();
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target).join(' | ')} ${v.nodes[0].failureSummary?.split('\n')[1] ?? ''}`)).toEqual([]);
+});
+test('phone layout', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 }); await expect(page.locator('.pane')).toHaveCount(1);
+  await page.locator('.v .w', { hasText: 'Wort' }).first().click(); await expect(page.locator('.lemma')).toHaveText('λόγος');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
