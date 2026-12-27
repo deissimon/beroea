@@ -218,7 +218,7 @@ for (const [tr, code, name, lang, year, dir, tagged] of TR) {
   swordBible('GerAlbrecht/modules/texts/ztext/geralbrecht', 'nt', chapters, (id, raw) => {
     let text = ''; const list = [];
     for (const part of raw.replace(/<title[^>]*>.*?<\/title>/gs, '').split(/(<note[^>]*>.*?<\/note>)/s)) {
-      if (part.startsWith('<note')) { const x = plain(part).trim(); if (x) list.push([text.trimEnd().length, x]); continue; }
+      if (part.startsWith('<note')) { const x = plain(part).trim().replace(/(\d), (?=\d+:\d)/g, '$1; '); if (x) list.push([text.trimEnd().length, x]); continue; }
       const x = plain(part); text += text === '' || text.endsWith(' ') ? x.trimStart() : x;
     }
     text = text.replace(/ A\|\s*$/, '').replace('sein[3].', 'sein.').trim(); notes += list.length; // two slips of the source, John 10:39 and 1 Timothy 2:9

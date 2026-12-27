@@ -114,7 +114,7 @@
     <article class="read flow" class:hebrew={trs[0] === 20}>
       {#each paras as para}
         {#each para.heads as [k, h]}<h4 class={k}>{h}</h4>{/each}
-        <p class="b-{para.kind}">{#each para.runs as r}<span class="v" class:picked={picked(r.id)} data-n={r.first ? r.id : null} data-v={r.id} data-color={color(r.id)} class:he={r.tr === 20} class:gr={r.tr === 21}>{#if r.first}{@render vnum(r.id)}{/if}{#each r.ps as x}{#if x.s || x.red || x.add}<span class:w={!!x.s} data-s={x.s || null} class:red={x.red} class:add={x.add}>{x.t}</span>{:else}{x.t}{/if}{#if x.note}<button class="fn" title={x.note} aria-label={x.note} onclick={(e) => { e.stopPropagation(); app.say(x.note!); }}>*</button>{/if}{/each}{' '}</span>{/each}</p>
+        <p class="b-{para.kind}">{#each para.runs as r}<span class="v" class:picked={picked(r.id)} data-n={r.first ? r.id : null} data-v={r.id} data-color={color(r.id)} class:he={r.tr === 20} class:gr={r.tr === 21}>{#if r.first}{@render vnum(r.id)}{/if}{#each r.ps as x}{#if x.note}<button class="fn" data-note={x.note} aria-haspopup="dialog" aria-label={t('Anmerkung', 'Note')}>*</button>{/if}{#if x.s || x.red || x.add}<span class:w={!!x.s} data-s={x.s || null} class:red={x.red} class:add={x.add}>{x.t}</span>{:else}{x.t}{/if}{/each}{' '}</span>{/each}</p>
       {/each}
     </article>
   {:else}
@@ -163,7 +163,8 @@
   h4 { font: 700 1.02em/1.3 var(--serif); margin: 1.5em 0 .45em; } h4:first-child { margin-top: 0; } h4.s2, h4.d { font-weight: 400; font-style: italic; }
   .vn { font: 600 .62em/1 var(--sans); color: var(--soft); padding: 3px 4px 3px 1px; vertical-align: .42em; border-radius: 4px; font-variant-numeric: tabular-nums; } .vn:hover { color: var(--blue); } .noted { color: var(--scarlet); text-decoration: underline; text-underline-offset: 2px; }
   .w { cursor: pointer; } .red { color: var(--scarlet); } .add { font-style: italic; }
-  .fn { color: var(--blue); padding: 0 2px; font-size: .75em; vertical-align: super; line-height: 0; }
+  /* The star is small, the area that takes the click is not */
+  .fn { position: relative; display: inline-block; height: .9em; color: var(--blue); font-weight: 700; padding: 0 2px; vertical-align: super; font-size: .7em; line-height: .9; } .fn::after { content: ''; position: absolute; inset: -9px -5px; }
   [data-color='gold'] { background: var(--m-gold); } [data-color='leaf'] { background: var(--m-leaf); } [data-color='blue'] { background: var(--m-blue); } [data-color='purple'] { background: var(--m-purple); } [data-color='scarlet'] { background: var(--m-scarlet); }
   .v { box-decoration-break: clone; -webkit-box-decoration-break: clone; border-radius: 3px; } .v.picked { text-decoration: underline; text-decoration-color: var(--blue); text-decoration-thickness: 2px; text-underline-offset: 5px; }
   .line { display: grid; grid-template-columns: 30px repeat(var(--cols), minmax(0, 1fr)); gap: 0 18px; padding: 6px 4px; border-radius: 6px; font-size: calc(var(--size) * .94); } .line .vn { font-size: 13px; align-self: start; padding-top: 7px; text-align: left; } .line.picked { box-shadow: inset 3px 0 0 var(--blue); }

@@ -5,6 +5,7 @@
   import Icon from './lib/ui/Icon.svelte';
   import Omni from './lib/ui/Omni.svelte';
   import Settings from './lib/ui/Settings.svelte';
+  import Footnote from './lib/ui/Footnote.svelte';
   import Preview from './lib/ui/Preview.svelte';
   import BiblePane from './lib/panes/BiblePane.svelte';
   import GuidePane from './lib/panes/GuidePane.svelte';
@@ -106,6 +107,7 @@
     </div>
   </div>
   {#if app.overlay === 'settings'}<Settings />{/if}
+  <Footnote />
   <Preview />
   {#if app.toast}<div class="toast" role="status">{app.toast}</div>{/if}
 {/if}

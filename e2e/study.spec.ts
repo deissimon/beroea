@@ -92,3 +92,15 @@ test('a New Testament alone says so in the Old Testament', async ({ page }) => {
   await expect(page.locator('.heads b, .trs')).toHaveText(['ALB']); await omni(page, '1. Mose 1'); await page.keyboard.press('Enter');
   await expect(page.getByText('Albrecht, Neues Testament enthält dieses Buch nicht')).toBeVisible();
 });
+test('note stars stand where the note belongs', async ({ page }) => {
+  await page.getByRole('button', { name: 'LUT', exact: true }).click(); await page.getByText('Albrecht, Neues Testament').click(); await page.keyboard.press('Escape'); await omni(page, 'Mt 5'); await page.keyboard.press('Enter');
+  await expect(page.locator('[data-n="40005001"]')).toContainText('auf die Bergeshöhe.* Dort setzte er sich nieder,* und'); await expect(page.locator('[data-n="40005003"]')).toContainText('"Selig sind* die Armen im Geist!* Denn');
+  await page.getByRole('button', { name: 'LUT + ALB' }).click(); await page.getByText('Luther 1912').click(); await page.keyboard.press('Escape');
+  await expect(page.locator('.flow')).toContainText('auf die Bergeshöhe.* Dort setzte');
+});
+test('a note opens on a tap and leads on', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 }); await page.getByRole('button', { name: 'LUT', exact: true }).click(); await page.getByText('Albrecht, Neues Testament').click(); await page.getByText('Luther 1912').click(); await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Anmerkung' }).first().click(); const note = page.getByRole('dialog', { name: 'Anmerkung' });
+  await expect(note).toContainText('Denn es ist vorzeitig und ewig'); await page.keyboard.press('Escape'); await expect(note).toBeHidden();
+  await page.getByRole('button', { name: 'Anmerkung' }).first().click(); await note.locator('a[data-r]').first().click(); await expect(page.locator('.where')).toHaveText('Johannes 8'); await expect(note).toBeHidden();
+});
