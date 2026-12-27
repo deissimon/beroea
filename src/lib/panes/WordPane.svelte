@@ -7,10 +7,11 @@
   import { HEBMARK } from './helpers.ts';
   import Head from '../ui/Head.svelte'; import Bars from '../ui/Bars.svelte'; import Verses from '../ui/Verses.svelte';
   let { p }: { p: Pane } = $props();
-  let lex = $state.raw<Lex[]>([]), stats = $state.raw<Awaited<ReturnType<typeof app.q.wordStats>> | null>(null), rend = $state.raw<{ form: string; n: number }[]>([]), comp = $state.raw<Awaited<ReturnType<typeof app.q.companions>>>([]), occ = $state.raw<Verse[]>([]), lsj = $state('');
+  let lex = $state.raw<Lex[]>([]), stats = $state.raw<Awaited<ReturnType<typeof app.q.wordStats>> | null>(null), rend = $state.raw<{ form: string; n: number }[]>([]), comp = $state.raw<Awaited<ReturnType<typeof app.q.companions>>>([]), occ = $state.raw<Verse[]>([]), lsj = $state(''), lxx = $state.raw<{ total: number; verses: Verse[] }>({ total: 0, verses: [] });
   let tr = $state(0), book = $state(0), form = $state(''), find = $state(''), found = $state.raw<Lex[]>([]);
   const heb = $derived(p.strong > HEBMARK), tagged = $derived(app.translations.filter((x) => x.tagged === 1 && x.id < 20)), useTr = $derived(tr || (tagged.some((x) => x.id === app.tr) ? app.tr : ui.lang === 'de' ? 1 : 10));
-  $effect(() => { const s = p.strong; let live = true; book = 0; form = ''; lsj = ''; comp = [];
+  $effect(() => { const s = p.strong; let live = true; book = 0; form = ''; lsj = ''; comp = []; lxx = { total: 0, verses: [] };
+    if (s < HEBMARK) app.q.search(intToStrong(s), 22, [], 12).then((r) => live && (lxx = r));
     Promise.all([app.q.lex(s), app.q.wordStats(s)]).then(([l, st]) => { if (!live) return; lex = l; stats = st; app.q.companions(s).then((c) => live && (comp = c)); if (s < HEBMARK && l[0]) app.q.lsj(l[0].id).then((x) => live && (lsj = x ?? '')); });
     return () => { live = false; }; });
   $effect(() => { const s = p.strong, x = useTr; let live = true; app.q.renderings(s, x).then((r) => live && (rend = r)); return () => { live = false; }; });
@@ -39,7 +40,9 @@
         {#if ui.lang === 'de'}<p class="soft small">{t('Die Wörterbucheinträge gibt es frei lizenziert nur auf Englisch. Die deutschen Bedeutungen oben stammen aus Luthers Übersetzung.', '')}</p>{/if}</section>
       {#if lsj}<details class="sect"><summary>Liddell-Scott-Jones</summary><div class="def read">{@html lsj}</div></details>{/if}
       <section class="sect"><h3>{t('Stellen', 'Passages')}{#if form || book}<button class="btn clear" onclick={() => { form = ''; book = 0; }}>{t('Alle zeigen', 'Show all')}</button>{/if}</h3><Verses verses={occ} strongs={[p.strong]} />
-        {#if stats.total > occ.length && !form}<button class="btn" onclick={() => app.open('search', { q: intToStrong(p.strong) }, p.id)}>{t('In der Suche öffnen', 'Open in search')}</button>{/if}</section>
+        {#if stats.total > occ.length && !form}<button class="btn" onclick={() => app.open('search', { q: intToStrong(p.strong), tr: 0 }, p.id)}>{t('In der Suche öffnen', 'Open in search')}</button>{/if}</section>
+      {#if lxx.total}<details class="sect"><summary>{t('Im griechischen Alten Testament', 'In the Greek Old Testament')} <span class="soft">{num(lxx.total)}</span></summary><p class="soft small">{t('Septuaginta. Gefunden über gleiche Wortformen im Neuen Testament; Formen, die dort fehlen, sind nicht dabei.', 'Septuagint. Found through identical word forms in the New Testament; forms missing there are not included.')}</p><Verses verses={lxx.verses} strongs={[p.strong]} />
+        {#if lxx.total > lxx.verses.length}<button class="btn" onclick={() => app.open('search', { q: intToStrong(p.strong), tr: 22 }, p.id)}>{t('Alle in der Suche öffnen', 'Open all in search')}</button>{/if}</details>{/if}
       {#if comp.length}<section class="sect"><h3>{t('Steht oft zusammen mit', 'Often found with')}</h3><div class="chips">{#each comp as c}<button class="chip" title="{c.c}×" onclick={() => app.move(p, { strong: c.strong })}><span class="orig {heb ? 'he' : 'gr'}">{c.lemma}</span> {(ui.lang === 'de' && c.de) || c.gloss}</button>{/each}</div></section>{/if}
       <details class="sect"><summary>{t('Formen', 'Forms')}</summary>{#each stats.forms as f}<div class="form"><span class="orig {heb ? 'he' : 'gr'}">{f.w}</span><span>{describeMorph(f.morph, ui.lang)}</span><span class="soft">{f.n}</span></div>{/each}</details>
     {/if}

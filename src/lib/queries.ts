@@ -7,7 +7,7 @@ import { fold, HEB } from './bible/fold.ts';
 
 const TR = 1e8, ART = 10_000_000;
 export interface Translation { id: number; code: string; name: string; lang: string; year: string; tagged: number; license: string; source: string }
-export interface Fmt { b?: [number, string][]; h?: [number, string, string][]; n?: [number, string][]; j?: [number, number][]; a?: [number, number][] }
+export interface Fmt { /** verse number in the edition's own counting */ o?: string; b?: [number, string][]; h?: [number, string, string][]; n?: [number, string][]; j?: [number, number][]; a?: [number, number][] }
 export interface Verse { tr: number; id: number; text: string; tags: [number, number, number][]; fmt: Fmt }
 export interface Word { id: number; w: string; tl: string; gl: string; strong: number; sense: string; morph: string; pre: string | null; ed: string | null; de?: string | null }
 export interface Lex { id: string; strong: number; lemma: string; tl: string; pos: string; gloss: string; de: string | null; def: string; n: number }

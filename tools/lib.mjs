@@ -51,7 +51,7 @@ export function parseUsfm(src, emit) {
     }
     cur = null;
   };
-  const start = (v) => { flush(); cur = { c, v, text: '', tags: [], breaks: [], heads: [], notes: [], red: [], added: [], last: 0 }; };
+  const start = (v, sub = '') => { flush(); cur = { c, v, sub, text: '', tags: [], breaks: [], heads: [], notes: [], red: [], added: [], last: 0 }; };
   const put = (t) => {
     if (t.includes('¶')) { t = t.replace(/¶\s*/g, ''); pendB.push('p'); }
     t = t.replace(/\s+/g, ' ');
@@ -72,8 +72,8 @@ export function parseUsfm(src, emit) {
       if (inNote) { if (noteOn) note += raw; continue; }
       if (mode === 'c') { c = parseInt(raw); mode = 'skip'; continue; }
       if (mode === 'v') {
-        const k = raw.match(/^\s*(\d+)\S*\s*/);
-        start(+k[1]); mode = 'text'; put(raw.slice(k[0].length)); continue;
+        const k = raw.match(/^\s*(\d+)([a-z]?)\S*\s*/);
+        start(+k[1], k[2]); mode = 'text'; put(raw.slice(k[0].length)); continue;
       }
       const plain = strong !== null ? raw.split('|')[0] : raw;
       if (strong !== null) { const a = raw.match(/strong="([^"]+)"/); if (a) strong = a[1]; }

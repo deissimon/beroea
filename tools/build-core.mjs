@@ -1,6 +1,7 @@
 // Builds data/dist/core.db: Bibles, tagged originals, lexicon, cross references, people and places.
 import { join } from 'node:path';
 import { openOut, finish, read, lines, parseUsfm, usfmFiles, osisVid, STEP, cleanHtml } from './lib.mjs';
+import { ancient } from './ancient.mjs';
 import { germanName } from './names-de.mjs';
 import { BOOKS, vid } from '../src/lib/bible/books.ts';
 import { parseRefs } from '../src/lib/bible/refs.ts';
@@ -41,12 +42,12 @@ const TR = [
   [14, 'YLT', "Young's Literal Translation", 'en', '1898', 'engylt', false],
   [15, 'DBY', 'Darby Translation', 'en', '1890', 'engDBY', false],
 ];
-const HEBREW = 20, GREEK = 21, BYZ = 22;
+const HEBREW = 20, GREEK = 21, LXX = 22, VULGATE = 23;
 insT.run(HEBREW, 'HEB', 'Hebrew Old Testament (Leningrad)', 'he', '', 1, 'CC BY 4.0 STEPBible.org', 'https://github.com/STEPBible/STEPBible-Data');
 insT.run(GREEK, 'GNT', 'Greek New Testament (TAGNT)', 'el', '', 1, 'CC BY 4.0 STEPBible.org', 'https://github.com/STEPBible/STEPBible-Data');
 
 // Old numbers that only stand for another spelling of the same word (G3450 "my" → G1473 "I")
-const spelling = new Map();
+const spelling = new Map(), formOf = new Map(); // formOf: Greek word form → lemma → how often, from the New Testament
 for (const f of ['TBESG', 'TBESH']) for (const l of lines(`step/${f}.txt`)) {
   const c = l.split('\t');
   if (/^[GH]\d{4,5}/.test(c[0]) && /= a (Spelling|Form) of\s*$/i.test(c[1] ?? '')) { const a = strongToInt(c[0]), b = strongToInt(c[2]); if (b && a !== b && a < HEB && b < HEB && !spelling.has(a)) spelling.set(a, b); }
@@ -96,6 +97,7 @@ for (const part of ['Mat-Jhn', 'Act-Rev']) for (const l of lines(`step/TAGNT-${p
   const w = g[1].replace(/[¶]/g, '').normalize('NFC').trim();
   insW.run(id * 100 + ++pos, w, g[2], f[2].trim(), strong, sg, morph, null, m[5] === 'NKO' ? null : m[5]);
   if (inText) buf.push([w, strong]);
+  const ff = fold(w).replace(/[^\p{L}]/gu, ''); let fo = formOf.get(ff); if (!fo) formOf.set(ff, (fo = new Map())); fo.set(strong, (fo.get(strong) ?? 0) + 1);
   note(id, strong);
 }
 flushOrig(GREEK);
@@ -208,6 +210,28 @@ for (const [tr, code, name, lang, year, dir, tagged] of TR) {
   log(code, merged.size, 'verses', isT ? `tags found in the original verse: ${((hit / (hit + miss)) * 100).toFixed(1)}%` : '');
   if (isT && process.argv.includes('-v')) console.log([...missBy].sort((a, b) => b[1] - a[1]).slice(0, 12));
   hit = miss = 0; missBy.clear();
+}
+// The Septuagint and the Vulgate, renumbered. Greek words get the lemma that the same form has in the New Testament.
+{
+  const inAny = db.prepare('SELECT 1 FROM verse WHERE id IN (?, ?, ?, ?)');
+  for (const [tr, code, name, lang, dir] of [[LXX, 'LXX', 'Septuagint (Brenton)', 'el', 'grcbrent'], [VULGATE, 'VUL', 'Vulgate (Clementine 1598)', 'la', 'latVUC']]) {
+    const { verses, extra } = ancient(code); let words = 0, linked = 0, placed = 0, left = extra.length;
+    for (const [id, v] of verses) {
+      if (!inAny.get(1e8 + id, 11e8 + id, HEBREW * 1e8 + id, GREEK * 1e8 + id)) { left++; continue; } // additions such as Psalm 151 or Daniel 13
+      const flat = [], strongs = new Set(); let last = 0;
+      if (code === 'LXX') for (const m of v.text.matchAll(/[\p{L}\p{M}]+/gu)) {
+        words++; const f = formOf.get(fold(m[0])); if (!f) continue;
+        let sum = 0, best = 0, n = 0; for (const [s, k] of f) { sum += k; if (k > n) { n = k; best = s; } }
+        if (!best || n < sum * 0.7) continue; // the form belongs to more than one word
+        linked++; flat.push(m.index - last, m[0].length, best); last = m.index + m[0].length; strongs.add(tok(best));
+      }
+      const fmt = {}; if (v.para) fmt.b = [[0, 'p']]; if (v.from) fmt.o = v.from;
+      insV.run(tr * 1e8 + id, v.text, flat.length ? JSON.stringify(flat) : null, Object.keys(fmt).length ? JSON.stringify(fmt) : null);
+      insF.run(tr * 1e8 + id, fold(v.text), [...strongs].join(' ')); placed++;
+    }
+    insT.run(tr, code, name, lang, '', code === 'LXX' ? 2 : 0, PD, EB + dir);
+    log(code, placed, 'verses,', left, 'additions left out', words ? `${((linked / words) * 100).toFixed(1)}% of the words linked` : '');
+  }
 }
 log(`BSB phrases placed: ${((bOk / (bOk + bNo)) * 100).toFixed(1)}%`);
 

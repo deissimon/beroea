@@ -1,7 +1,9 @@
 import { connect, type Boot } from './db/index.ts';
 import type { Param } from './db/types.ts';
 import { makeQueries, type Queries, type Translation, type Work } from './queries.ts';
-import { ui } from './i18n.svelte.ts';
+import { t, ui } from './i18n.svelte.ts';
+import { exportSync, mergeSync, readSync } from './sync.ts';
+import { forgetFolder, pickFolder, savedFolder, type Folder } from './folder.ts';
 import { formatRef, type Range } from './bible/refs.ts';
 import { unvid, vid, bookByNo, type Lang } from './bible/books.ts';
 
@@ -9,7 +11,7 @@ export type PaneType = 'bible' | 'guide' | 'word' | 'search' | 'entity' | 'atlas
 export interface Pane {
   id: number; type: PaneType;
   start: number; end: number;       // the passage (bible, guide)
-  trs: number[]; mode: 'text' | 'lines' | 'inter'; linked: boolean;
+  trs: number[]; /** translation a search was opened for, 0 = that of the Bible pane */ tr: number; mode: 'text' | 'lines' | 'inter'; linked: boolean;
   q: string; strong: number; ent: number; art: number; work: number; note: number;
   back: string[]; fwd: string[]; width: number;
 }
@@ -19,7 +21,7 @@ export interface UserNote { id: number; kind: 'note' | 'doc'; a: number | null; 
 export const COLORS: Color[] = ['gold', 'leaf', 'blue', 'purple', 'scarlet'];
 
 let nextId = 1;
-const fresh = (type: PaneType, p: Partial<Pane> = {}): Pane => ({ id: nextId++, type, start: vid(43, 1, 0), end: vid(43, 1, 999), trs: ui.lang === 'de' ? [1] : [10], mode: 'text', linked: true, q: '', strong: 26, ent: 0, art: 0, work: 0, note: 0, back: [], fwd: [], width: 1, ...p });
+const fresh = (type: PaneType, p: Partial<Pane> = {}): Pane => ({ id: nextId++, type, start: vid(43, 1, 0), end: vid(43, 1, 999), trs: ui.lang === 'de' ? [1] : [10], tr: 0, mode: 'text', linked: true, q: '', strong: 26, ent: 0, art: 0, work: 0, note: 0, back: [], fwd: [], width: 1, ...p });
 /** What "back" returns to in a pane. */
 const KEEP = ['start', 'end', 'q', 'strong', 'ent', 'art', 'work', 'note'] as const;
 const pack = (p: Pane) => JSON.stringify(KEEP.map((k) => p[k]));
@@ -53,13 +55,52 @@ class App {
       this.focus = this.panes[0].id;
       await this.loadUser();
       this.ready = true;
+      this.device = kv.device ?? '';
+      if (kv.folder) { this.folder = await savedFolder(kv.folder); this.sync.name = kv.folder; void this.runSync(); }
     } catch (e) { this.error = String((e as Error).message ?? e); }
   }
   async installLibrary() {
     await this.boot.installLibrary?.(); this.progress = null;
     this.q = makeQueries(this.boot.driver); this.works = await this.q.works(); this.hasLibrary = true;
   }
-  user = <T = any>(sql: string, ...p: Param[]) => this.boot.driver.query<T>('user', sql, p);
+  private sql = <T = any>(sql: string, ...p: Param[]) => this.boot.driver.query<T>('user', sql, p);
+  user = <T = any>(sql: string, ...p: Param[]) => { if (this.folder && /^(INSERT|UPDATE|DELETE)\b.*?\b(mark|note|plan)\b/.test(sql)) this.syncSoon(3000); return this.sql<T>(sql, ...p); };
+
+  // ── The shared folder ──
+  sync = $state<{ name: string; busy: boolean; at: Date | null; error: string; /** the browser wants a click before it opens the folder again */ asleep: boolean }>({ name: '', busy: false, at: null, error: '', asleep: false });
+  /** Open editors put their text away here before anything is merged. */
+  flushers = new Set<() => Promise<unknown> | void>();
+  private folder: Folder | null = null; private device = ''; private written = ''; private again = false; private soon: ReturnType<typeof setTimeout> | undefined;
+  syncSoon(ms: number) { if (!this.folder) return; clearTimeout(this.soon); this.soon = setTimeout(() => void this.runSync(), ms); }
+  async chooseFolder() {
+    try {
+      const f = await pickFolder(); if (!f) return;
+      if (!this.device) { this.device = crypto.randomUUID().replace(/-/g, '').slice(0, 12); await this.save('device', this.device); }
+      await this.save('folder', f.path); this.folder = f.folder; this.written = ''; this.sync.name = f.path; await this.runSync(true);
+    } catch (e) { this.sync.error = String((e as Error).message ?? e); }
+  }
+  /** Stops here. The files in the folder stay, the other devices may still need them. */
+  async leaveFolder() { clearTimeout(this.soon); this.folder = null; await this.sql("DELETE FROM kv WHERE key = 'folder'"); await forgetFolder(); this.sync = { name: '', busy: false, at: null, error: '', asleep: false }; }
+  async runSync(ask = false) {
+    const f = this.folder; if (!f) return; if (this.sync.busy) { this.again = true; return; }
+    this.sync.busy = true; this.sync.error = '';
+    try {
+      this.sync.asleep = !(await f.ready(ask)); if (this.sync.asleep) return;
+      for (const x of this.flushers) await x();
+      const own = `beroea-sync-${this.device}.json`; let changed = 0; const broken: string[] = [];
+      for (const x of await f.read()) {
+        if (x.name === own) continue;
+        // A file that has only half arrived is read next time
+        let d; try { d = readSync(x.text); } catch { broken.push(x.name); continue; }
+        changed += await mergeSync(this.sql, d, (title) => `${title || t('Notiz', 'Note')} ${t('(andere Fassung)', '(other version)')}`);
+      }
+      if (changed) await this.loadUser();
+      const text = JSON.stringify(await exportSync(this.sql, this.device)); if (text !== this.written) { await f.write(own, text); this.written = text; }
+      if (broken.length) this.sync.error = t(`Noch nicht lesbar: ${broken.join(', ')}`, `Not readable yet: ${broken.join(', ')}`);
+      if (this.folder === f) this.sync.at = new Date();
+    } catch (e) { this.sync.error = String((e as Error).message ?? e); }
+    finally { this.sync.busy = false; if (this.again) { this.again = false; this.syncSoon(300); } }
+  }
   async loadUser() {
     this.marks = await this.user<Mark>('SELECT id, a, z, color FROM mark ORDER BY id');
     this.notes = await this.user<UserNote>('SELECT * FROM note ORDER BY updated DESC');

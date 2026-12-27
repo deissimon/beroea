@@ -1,3 +1,4 @@
+import { fold } from '../src/lib/bible/fold.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { driver } from './driver.ts';
@@ -11,7 +12,7 @@ const core = (sql: string) => driver.query('core', sql);
 test('every translation is complete and clean', async () => {
   for (const t of await q.translations()) {
     const [{ n }] = await core(`SELECT count(*) n FROM verse WHERE id BETWEEN ${t.id * 1e8} AND ${(t.id + 1) * 1e8}`) as any;
-    const want = t.id === 20 ? 23000 : t.id === 21 ? 7900 : 31080;
+    const want = t.id === 20 ? 23000 : t.id === 21 ? 7900 : t.id === 22 ? 22800 : 31080; // the Greek Old Testament lacks some verses of the Hebrew
     assert.ok(n >= want, `${t.code} has ${n} verses`);
     const bad = await core(`SELECT id, text FROM verse WHERE id BETWEEN ${t.id * 1e8} AND ${(t.id + 1) * 1e8} AND (text LIKE '%\\%' OR text LIKE '%|%' OR text LIKE '%  %' OR text LIKE '%strong=%') LIMIT 3`);
     assert.deepEqual(bad.map((b: any) => b.text), [], t.code);
@@ -42,6 +43,17 @@ test('automatic word links hold up in passages checked by hand', async () => {
   assert.equal(await at(13, vid(45, 8, 28), 'love'), 25);
   assert.equal(await at(12, vid(1, 1, 1), 'created'), 101254);
   assert.equal((await q.lex(107462))[0].gloss, 'to pasture');
+});
+test('Septuagint and Vulgate stand at the right verses', async () => {
+  const at = async (tr: number, id: number) => (await q.verses(tr, { start: id, end: id }))[0];
+  for (const [tr, id, words, own] of [
+    [22, vid(24, 31, 31), 'διαθήκην καινήν', '38,31'], [22, vid(19, 23, 1), 'Κύριος ποιμαίνει με', '22,1'], [22, vid(20, 30, 18), 'Τρία δέ ἐστιν ἀδύνατά', '24,38'],
+    [22, vid(24, 49, 1), 'ΑΜΜΩΝ', '30,17'], [22, vid(1, 1, 1), 'ἐποίησεν', undefined], [22, vid(23, 7, 14), 'παρθένος', undefined], [22, vid(16, 1, 1), 'Νεεμία', undefined],
+    [23, vid(19, 23, 1), 'Dominus regit me', '22,1'], [23, vid(19, 51, 1), 'Miserere mei, Deus', '50,3'], [23, vid(43, 1, 1), 'In principio erat Verbum', undefined], [23, vid(66, 13, 1), 'vidi de mari bestiam', undefined],
+  ] as [number, number, string, string | undefined][]) {
+    const v = await at(tr, id); assert.ok(fold(v?.text ?? '').includes(fold(words)), `${tr} ${id}: ${v?.text}`); if (own) assert.equal(v.fmt.o, own);
+  }
+  const love = await q.search('G26', 22); assert.ok(love.total > 5, 'love in the Septuagint'); assert.ok(love.verses.every((v) => v.id < 40e6));
 });
 test('search', async () => {
   const n = async (s: string, tr = 1) => (await q.search(s, tr)).total;

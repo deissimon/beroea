@@ -8,10 +8,22 @@
   import Head from '../ui/Head.svelte'; import Icon from '../ui/Icon.svelte';
   let { p }: { p: Pane } = $props();
   let n = $state<UserNote | null>(null), view = $state(false), find = $state(''), sure = $state(false), ins = $state(''), area = $state<HTMLTextAreaElement>(), timer: ReturnType<typeof setTimeout> | undefined;
-  const flush = () => { if (timer && n) { clearTimeout(timer); timer = undefined; app.saveNote($state.snapshot(n) as UserNote); } };
-  $effect(() => { const id = p.note; untrack(() => { flush(); sure = false; n = id ? ({ ...app.notes.find((x) => x.id === id)! }) : null; if (n && !n.id) n = null; view = !!n?.body; if (n && !n.body) requestAnimationFrame(() => area?.focus()); }); return () => untrack(flush); });
+  // What the database held when the editor last read or wrote this note
+  let seen = '';
+  const text = (x: UserNote) => JSON.stringify([x.title, x.body, x.tags]);
+  const store = () => { if (!n) return; const x = $state.snapshot(n) as UserNote; seen = text(x); return app.saveNote(x); };
+  const flush = () => { if (timer && n) { clearTimeout(timer); timer = undefined; return store(); } };
+  $effect(() => { app.flushers.add(flush); return () => { app.flushers.delete(flush); }; });
+  // A sync can bring a newer version of the open note
+  $effect(() => { const all = app.notes; untrack(() => { if (!n) return; const now = all.find((x) => x.id === n!.id);
+    if (!now) { if (!timer) { n = null; app.move(p, { note: 0 }); } return; }
+    if (text(now) === seen) return;
+    if (!timer) { n = { ...now }; seen = text(now); return; }
+    // Typed on while it arrived: what came in is kept as a note of its own, the typing goes on in this one
+    seen = text(now); void app.user('INSERT INTO note(kind, a, z, title, body, tags) VALUES(?, ?, ?, ?, ?, ?)', now.kind, now.a, now.z, `${now.title || t('Notiz', 'Note')} ${t('(andere Fassung)', '(other version)')}`, now.body, now.tags); }); });
+  $effect(() => { const id = p.note; untrack(() => { flush(); sure = false; n = id ? ({ ...app.notes.find((x) => x.id === id)! }) : null; if (n && !n.id) n = null; seen = n ? text(n) : ''; view = !!n?.body; if (n && !n.body) requestAnimationFrame(() => area?.focus()); }); return () => untrack(flush); });
   // Saves while typing goes on, not only after a pause: a closed window costs a third of a second at most
-  const edit = () => { timer ??= setTimeout(() => { timer = undefined; if (n) app.saveNote($state.snapshot(n) as UserNote); }, 300); };
+  const edit = () => { timer ??= setTimeout(() => { timer = undefined; void store(); }, 300); };
   const list = $derived.by(() => { const f = fold(find.trim()); return app.notes.filter((x) => !f || fold(`${x.title} ${x.body} ${x.tags} ${x.a ? app.ref(x.a, x.z ?? x.a, true) : ''}`).includes(f)); });
   const words = $derived(n?.body.trim() ? n.body.trim().split(/\s+/).length : 0);
   /** Puts the text of a passage into the note, as a quotation with its reference. */

@@ -5,10 +5,10 @@
   import Head from '../ui/Head.svelte'; import Bars from '../ui/Bars.svelte'; import Verses from '../ui/Verses.svelte'; import NoLibrary from '../ui/NoLibrary.svelte';
   let { p }: { p: Pane } = $props();
   // svelte-ignore state_referenced_locally
-  let text = $state(p.q), where = $state<'bible' | 'library'>('bible'), tr = $state(0), book = $state(0), scope = $state(''), limit = $state(100), ms = $state(0);
+  let text = $state(p.q), where = $state<'bible' | 'library'>('bible'), tr = $state(p.tr ?? 0), book = $state(0), scope = $state(''), limit = $state(100), ms = $state(0);
   let res = $state.raw<Awaited<ReturnType<typeof app.q.search>> | null>(null), lib = $state.raw<Awaited<ReturnType<typeof app.q.searchLibrary>> | null>(null);
   const useTr = $derived(tr || app.tr), full = $derived(p.q + (scope && !/\bin:/.test(p.q) ? ` in:${scope}` : ''));
-  $effect(() => { text = p.q; book = 0; limit = 100; });
+  $effect(() => { text = p.q; tr = p.tr ?? 0; book = 0; limit = 100; });
   $effect(() => { const q = full, x = useTr, b = book, l = limit; if (!q.trim() || where !== 'bible') return; let live = true; const t0 = performance.now();
     app.q.search(q, x, b ? [{ start: b * 1e6, end: b * 1e6 + 999999 }] : [], l).then(async (r) => { if (!live) return; ms = performance.now() - t0; if (b) r.books = (await app.q.search(q, x, [], 1)).books; if (live) res = r; });
     return () => { live = false; }; });
@@ -22,7 +22,7 @@
   <div class="chips opts">
     <button class="chip" class:on={where === 'bible'} onclick={() => (where = 'bible')}>{t('Bibel', 'Bible')}</button><button class="chip" class:on={where === 'library'} onclick={() => (where = 'library')}>{t('Kommentare und Lexika', 'Commentaries and dictionaries')}</button>
     {#if where === 'bible'}
-      <select class="chip" aria-label={t('Übersetzung', 'Translation')} value={useTr} onchange={(e) => (tr = +e.currentTarget.value)}>{#each app.translations as x}<option value={x.id}>{x.name}</option>{/each}</select>
+      <select class="chip" aria-label={t('Übersetzung', 'Translation')} value={useTr} onchange={(e) => (p.tr = tr = +e.currentTarget.value)}>{#each app.translations as x}<option value={x.id}>{x.name}</option>{/each}</select>
       <select class="chip" aria-label={t('Bereich', 'Scope')} bind:value={scope}><option value="">{t('Ganze Bibel', 'Whole Bible')}</option><option value="ot">{t('Altes Testament', 'Old Testament')}</option><option value="nt">{t('Neues Testament', 'New Testament')}</option><option value="gospels">{t('Evangelien', 'Gospels')}</option><option value="paul">{t('Paulusbriefe', 'Letters of Paul')}</option><option value="prophets">{t('Propheten', 'Prophets')}</option><option value="wisdom">{t('Weisheit', 'Wisdom')}</option></select>
     {/if}
   </div>

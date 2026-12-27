@@ -24,6 +24,7 @@
   const strip = $derived(app.narrow ? app.panes.filter((p) => p.id === app.focus) : app.panes);
   onMount(() => {
     app.start();
+    const beat = setInterval(() => app.syncSoon(0), 60_000);
     const mq = matchMedia('(max-width: 760px)'), set = () => (app.narrow = mq.matches); set(); mq.addEventListener('change', set);
   });
   $effect(() => {
@@ -77,7 +78,7 @@
     el.addEventListener('pointermove', mv); el.addEventListener('pointerup', () => el.removeEventListener('pointermove', mv), { once: true });
   }
 </script>
-<svelte:window onkeydown={key} />
+<svelte:window onkeydown={key} onfocus={() => app.syncSoon(200)} />
 {#if app.error}
   <main class="boot"><h1>Beroea</h1><p>{t('Die Bibeldaten konnten nicht geöffnet werden.', 'The Bible data could not be opened.')}</p><p class="soft">{app.error}</p>
     <p>{t('Ist Beroea schon in einem anderen Tab offen? Schließ ihn und lade neu.', 'Is Beroea already open in another tab? Close it and reload.')}</p><button class="btn main" onclick={() => location.reload()}>{t('Neu laden', 'Reload')}</button></main>

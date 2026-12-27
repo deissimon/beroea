@@ -75,11 +75,36 @@ fn query(state: State<Databases>, db: String, sql: String, params: Vec<Value>) -
     run_query(&c, &sql, &params).map_err(|e| e.to_string())
 }
 
+/// Only files named beroea-sync-<device>.json are ever read or written in the shared folder.
+fn is_ours(name: &str) -> bool {
+    name.strip_prefix("beroea-sync-").and_then(|n| n.strip_suffix(".json"))
+        .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()))
+}
+
+#[tauri::command(async)]
+fn sync_read(dir: PathBuf) -> Result<Vec<(String, String)>, String> {
+    let mut out = Vec::new();
+    for f in std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+        let name = f.file_name().to_string_lossy().into_owned();
+        if is_ours(&name) { out.push((name, String::from_utf8_lossy(&std::fs::read(f.path()).map_err(|e| e.to_string())?).into_owned())); }
+    }
+    Ok(out)
+}
+
+#[tauri::command(async)]
+fn sync_write(dir: PathBuf, name: String, text: String) -> Result<(), String> {
+    if !is_ours(&name) { return Err("unexpected file name".into()); }
+    // Written beside it and then renamed, so that nobody ever reads half a file
+    let part = dir.join(format!(".{name}.part"));
+    std::fs::write(&part, text).and_then(|_| std::fs::rename(&part, dir.join(&name))).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(Databases::default())
-        .invoke_handler(tauri::generate_handler![open_databases, query])
+        .invoke_handler(tauri::generate_handler![open_databases, query, sync_read, sync_write])
         .run(tauri::generate_context!())
         .expect("error while running Beroea");
 }
@@ -87,6 +112,16 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_shared_folder_holds_only_our_files() {
+        let dir = std::env::temp_dir().join(format!("beroea-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("private.txt"), "secret").unwrap();
+        sync_write(dir.clone(), "beroea-sync-abc1.json".into(), "Größe".into()).unwrap();
+        assert_eq!(sync_read(dir.clone()).unwrap(), vec![("beroea-sync-abc1.json".to_string(), "Größe".to_string())]);
+        for bad in ["../x.json", "beroea-sync-../../x.json", "private.txt", "beroea-sync-.json"] { assert!(sync_write(dir.clone(), bad.into(), "x".into()).is_err()); }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
     #[test]
     fn values_come_back_as_json() {
         let c = Connection::open_in_memory().unwrap();

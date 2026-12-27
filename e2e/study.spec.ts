@@ -82,3 +82,8 @@ test('the interlinear stays German where Luther has no word of his own', async (
   await expect(page.locator('.inter').first().locator('.gl.en').first()).toHaveText('(Akkusativ)');
   await expect(page.locator('.inter').first()).not.toContainText('<obj.>');
 });
+test('a Greek word leads to the Septuagint', async ({ page }) => {
+  await page.locator('.v .w', { hasText: 'Gnade' }).first().click(); await expect(page.locator('.lemma')).toHaveText('χάρις');
+  await page.getByText('Im griechischen Alten Testament').click(); await page.getByRole('button', { name: 'Alle in der Suche öffnen' }).click();
+  await expect(page.getByLabel('Übersetzung', { exact: true })).toHaveValue('22'); await expect(page.locator('.sum b')).not.toHaveText('0');
+});
