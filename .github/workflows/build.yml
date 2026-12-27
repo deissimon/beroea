@@ -1,0 +1,84 @@
+# Every push: builds the databases from their sources and runs all tests.
+# A tag such as v0.1.0, or a manual start: also builds the installers. A tag puts them into a draft release.
+name: Build
+on:
+  push: { branches: [main], tags: ['v*'] }
+  pull_request:
+  workflow_dispatch:
+permissions: { contents: read }
+concurrency: { group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - id: data
+        uses: actions/cache@v6
+        with:
+          path: data/dist
+          key: data-${{ hashFiles('tools/**', 'src/lib/bible/**', 'src/lib/map.json') }}
+      - name: Build the databases
+        if: steps.data.outputs.cache-hit != 'true'
+        run: npm run data:fetch && npm run data:build
+      - run: npm run check
+      - run: npm test
+      - name: Browser tests
+        env: { CHROMIUM: /usr/bin/google-chrome }
+        run: npm run data:web && npm run build && npm run test:ui
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with: { name: data, path: data/dist, retention-days: 1, if-no-files-found: error }
+
+  app:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux, bundles: 'deb,rpm,appimage' } # the older system, so that it runs on older ones too
+          - { os: windows-latest, name: windows, bundles: nsis }
+          - { os: macos-latest, name: mac-apple-silicon, bundles: dmg }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm }
+      - uses: actions/download-artifact@v8
+        with: { name: data, path: data/dist }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf libfuse2
+      - run: npm ci && npm run build:app # compiled into the program, so the native tests need it
+      - name: Native tests
+        working-directory: src-tauri
+        run: cargo test --release --locked
+      - run: npx tauri build --bundles ${{ matrix.bundles }}
+        env: { APPIMAGE_EXTRACT_AND_RUN: 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: beroea-${{ matrix.name }}
+          path: |
+            src-tauri/target/release/bundle/deb/*.deb
+            src-tauri/target/release/bundle/rpm/*.rpm
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
+
+  release:
+    needs: app
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: beroea-*, path: files, merge-multiple: true }
+      - run: cd files && sha256sum * > SHA256SUMS && gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Beroea $GITHUB_REF_NAME" --generate-notes *
+        env: { GH_TOKEN: '${{ github.token }}' }
