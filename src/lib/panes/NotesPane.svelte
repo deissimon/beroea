@@ -10,7 +10,8 @@
   let n = $state<UserNote | null>(null), view = $state(false), find = $state(''), sure = $state(false), ins = $state(''), area = $state<HTMLTextAreaElement>(), timer: ReturnType<typeof setTimeout> | undefined;
   const flush = () => { if (timer && n) { clearTimeout(timer); timer = undefined; app.saveNote($state.snapshot(n) as UserNote); } };
   $effect(() => { const id = p.note; untrack(() => { flush(); sure = false; n = id ? ({ ...app.notes.find((x) => x.id === id)! }) : null; if (n && !n.id) n = null; view = !!n?.body; if (n && !n.body) requestAnimationFrame(() => area?.focus()); }); return () => untrack(flush); });
-  const edit = () => { clearTimeout(timer); timer = setTimeout(() => { timer = undefined; if (n) app.saveNote($state.snapshot(n) as UserNote); }, 500); };
+  // Saves while typing goes on, not only after a pause: a closed window costs a third of a second at most
+  const edit = () => { timer ??= setTimeout(() => { timer = undefined; if (n) app.saveNote($state.snapshot(n) as UserNote); }, 300); };
   const list = $derived.by(() => { const f = fold(find.trim()); return app.notes.filter((x) => !f || fold(`${x.title} ${x.body} ${x.tags} ${x.a ? app.ref(x.a, x.z ?? x.a, true) : ''}`).includes(f)); });
   const words = $derived(n?.body.trim() ? n.body.trim().split(/\s+/).length : 0);
   /** Puts the text of a passage into the note, as a quotation with its reference. */
@@ -21,6 +22,7 @@
   }
   const blurb = (x: UserNote) => x.body.replace(/[#>*]/g, '').trim().slice(0, 110);
 </script>
+<svelte:window onpagehide={flush} onblur={flush} />
 <Head {p}>
   {#if n}<button class="btn" onclick={() => app.move(p, { note: 0 })}>{t('Alle Notizen', 'All notes')}</button><button class="btn" aria-pressed={view} onclick={() => (view = !view)}>{view ? t('Bearbeiten', 'Edit') : t('Ansehen', 'View')}</button><span class="sp"></span><button class="icon" aria-label={t('Notiz löschen', 'Delete note')} title={t('Notiz löschen', 'Delete note')} onclick={() => (sure = !sure)}><Icon name="trash" /></button>
   {:else}<input class="field f" type="search" bind:value={find} placeholder={t('Notizen durchsuchen', 'Search notes')} aria-label={t('Notizen durchsuchen', 'Search notes')} /><button class="btn" onclick={() => app.newNote({ a: app.selection?.start, z: app.selection?.end })}>{t('Neue Notiz', 'New note')}</button><button class="btn" onclick={() => app.newNote({ kind: 'doc', title: t('Neue Predigt', 'New sermon') })}>{t('Neue Predigt', 'New sermon')}</button>{/if}

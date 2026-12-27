@@ -7,3 +7,5 @@ import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
 mount(App, { target: document.getElementById('app')! });
+// The desktop app has its files on disk anyway
+if (import.meta.env.PROD && 'serviceWorker' in navigator && !('__TAURI_INTERNALS__' in window)) navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('No offline start:', e));

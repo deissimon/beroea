@@ -8,6 +8,7 @@ test('writing notes while the library installs harms neither', async ({ page }) 
   const text = page.getByLabel('Text', { exact: true });
   for (let i = 0; i < 12; i++) { await text.pressSequentially(`Zeile ${i} `); await page.waitForTimeout(250); }
   await expect(page.locator('.comm p').first()).toBeVisible({ timeout: 25_000 });
+  await page.waitForTimeout(500);
   await page.reload();
   await expect(page.locator('.comm p').first()).toBeVisible({ timeout: 10_000 });
   await expect(page.getByLabel('Text', { exact: true }).or(page.locator('.md'))).toContainText('Zeile 11');

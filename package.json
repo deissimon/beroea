@@ -15,7 +15,8 @@
     "test": "node --test tests/*.test.ts",
     "test:ui": "playwright test",
     "data:fetch": "node tools/fetch.mjs",
-    "data:build": "node tools/build-core.mjs && node tools/build-library.mjs"
+    "data:build": "node tools/build-core.mjs && node tools/build-align.mjs && node tools/build-library.mjs",
+    "data:web": "node tools/pack-web.mjs"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^6.0.1",

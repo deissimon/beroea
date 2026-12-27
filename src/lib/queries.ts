@@ -9,7 +9,7 @@ const TR = 1e8, ART = 10_000_000;
 export interface Translation { id: number; code: string; name: string; lang: string; year: string; tagged: number; license: string; source: string }
 export interface Fmt { b?: [number, string][]; h?: [number, string, string][]; n?: [number, string][]; j?: [number, number][]; a?: [number, number][] }
 export interface Verse { tr: number; id: number; text: string; tags: [number, number, number][]; fmt: Fmt }
-export interface Word { id: number; w: string; tl: string; gl: string; strong: number; sense: string; morph: string; pre: string | null; ed: string | null }
+export interface Word { id: number; w: string; tl: string; gl: string; strong: number; sense: string; morph: string; pre: string | null; ed: string | null; de?: string | null }
 export interface Lex { id: string; strong: number; lemma: string; tl: string; pos: string; gloss: string; de: string | null; def: string; n: number }
 export interface Entity { id: number; kind: string; name: string; de: string | null; key: string; brief: string | null; body: string; rel: any; strongs: string; n: number; lat: number | null; lon: number | null; sure: number | null; type: string | null }
 export interface Work { id: number; code: string; kind: string; name: string; author: string; year: number; lang: string; license: string; source: string; n: number }
@@ -44,7 +44,7 @@ export const makeQueries = (d: Driver) => {
       for (let i = 0; i < ids.length; i += 400) { const part = ids.slice(i, i + 400); out.push(...(await core(`SELECT * FROM verse WHERE id IN (${marks(part.length)}) ORDER BY id`, ...part.map((x) => tr * TR + x))).map(verse)); }
       return out;
     },
-    words: (r: Range) => core<Word>('SELECT * FROM word WHERE id BETWEEN ? AND ? ORDER BY id', r.start * 100, r.end * 100 + 99),
+    words: (r: Range) => core<Word>('SELECT w.*, l.de FROM word w LEFT JOIN lex l ON l.strong = w.strong AND l.main = 1 WHERE w.id BETWEEN ? AND ? ORDER BY w.id', r.start * 100, r.end * 100 + 99),
 
     chapterSizes: async () => new Map((await core<{ c: number; n: number }>(`SELECT (id - ${TR}) / 1000 * 1000 c, sum(length(text)) n FROM verse WHERE id < ${2 * TR} GROUP BY c`)).map((r) => [r.c, r.n])),
 
@@ -79,7 +79,7 @@ export const makeQueries = (d: Driver) => {
     },
 
     // ── Words ──
-    lex: (strong: number) => core<Lex>('SELECT * FROM lex WHERE strong = ? ORDER BY id', strong),
+    lex: (strong: number) => core<Lex>('SELECT * FROM lex WHERE strong = ? ORDER BY main DESC, id', strong),
     lsj: async (id: string) => (await lib<{ html: string }>('SELECT html FROM lsj WHERE id IN (?, ?) ORDER BY id LIMIT 1', id, id.slice(0, 5)))[0]?.html,
     renderings: (strong: number, tr: number) => core<{ form: string; n: number }>('SELECT form, n FROM rendering WHERE strong = ? AND tr = ? ORDER BY n DESC', strong, tr),
     async wordStats(strong: number) {
@@ -95,10 +95,10 @@ export const makeQueries = (d: Driver) => {
     async findLemmas(s: string, limit = 12): Promise<Lex[]> {
       const k = s.trim().normalize('NFC'); if (!k) return [];
       const m = k.match(/^([gh])0*(\d+)$/i);
-      if (m) return core<Lex>('SELECT * FROM lex WHERE strong = ? LIMIT ?', +m[2] + (/h/i.test(m[1]) ? HEB : 0), limit);
+      if (m) return core<Lex>('SELECT * FROM lex WHERE strong = ? AND main = 1 LIMIT ?', +m[2] + (/h/i.test(m[1]) ? HEB : 0), limit);
       const f = like(k);
-      return core<Lex>(`SELECT * FROM lex WHERE n > 0 AND (lemma = ? OR tl LIKE ? ESCAPE '\\' OR gloss LIKE ? ESCAPE '\\' OR de LIKE ? ESCAPE '\\' OR de LIKE ? ESCAPE '\\')
-        GROUP BY strong ORDER BY (de LIKE ? ESCAPE '\\') + (gloss = ?) + (gloss = 'to ' || ?) DESC, n DESC LIMIT ?`, k, f + '%', '%' + f + '%', f + '%', '%, ' + f + '%', f + '%', k, k, limit);
+      return core<Lex>(`SELECT * FROM lex WHERE n > 0 AND main = 1 AND (lemma = ? OR tl LIKE ? ESCAPE '\\' OR gloss LIKE ? ESCAPE '\\' OR de LIKE ? ESCAPE '\\' OR de LIKE ? ESCAPE '\\')
+        ORDER BY (de LIKE ? ESCAPE '\\') + (gloss = ?) + (gloss = 'to ' || ?) DESC, n DESC LIMIT ?`, k, f + '%', '%' + f + '%', f + '%', '%, ' + f + '%', f + '%', k, k, limit);
     },
     /** Words that share a verse with this one more often than chance would have it. */
     async companions(strong: number, limit = 16) {
@@ -106,7 +106,7 @@ export const makeQueries = (d: Driver) => {
       return core<{ strong: number; c: number; n: number; lemma: string; gloss: string; de: string; score: number }>(`
         WITH v AS MATERIALIZED (SELECT DISTINCT id / 100 v FROM word WHERE strong = ?1 LIMIT 3000),
         c AS (SELECT w.strong s, count(DISTINCT w.id / 100) c FROM v JOIN word w ON w.id BETWEEN v.v * 100 AND v.v * 100 + 99 WHERE w.strong <> ?1 GROUP BY 1 HAVING c > 2)
-        SELECT l.strong, c.c, l.n, l.lemma, l.gloss, l.de, 1.0 * c.c * c.c / l.n score FROM c JOIN lex l ON l.strong = c.s WHERE l.n > 2 AND l.n < ?2 GROUP BY l.strong ORDER BY score DESC LIMIT ?3`, strong, heb ? 4000 : 1500, limit);
+        SELECT l.strong, c.c, l.n, l.lemma, l.gloss, l.de, 1.0 * c.c * c.c / l.n score FROM c JOIN lex l ON l.strong = c.s AND l.main = 1 WHERE l.n > 2 AND l.n < ?2 ORDER BY score DESC LIMIT ?3`, strong, heb ? 4000 : 1500, limit);
     },
 
     // ── A passage ──
@@ -126,11 +126,11 @@ export const makeQueries = (d: Driver) => {
     },
     /** The distinctive words of a passage: frequent here, rare elsewhere. */
     async keyWords(r: Range, limit = 12) {
-      return core<{ strong: number; c: number; n: number; lemma: string; tl: string; gloss: string; de: string }>('SELECT w.strong, count(DISTINCT w.id) c, l.n, l.lemma, l.tl, l.gloss, l.de FROM word w JOIN (SELECT * FROM lex GROUP BY strong) l ON l.strong = w.strong WHERE w.id BETWEEN ? AND ? AND l.n > 0 AND l.pos NOT LIKE \'%:T%\' AND l.pos NOT LIKE \'%PREP%\' AND l.pos NOT LIKE \'%CONJ%\' AND l.pos NOT LIKE \'%:P%\' GROUP BY w.strong ORDER BY 1.0 * count(DISTINCT w.id) / (l.n + 20) DESC LIMIT ?', r.start * 100, r.end * 100 + 99, limit);
+      return core<{ strong: number; c: number; n: number; lemma: string; tl: string; gloss: string; de: string }>('SELECT w.strong, count(DISTINCT w.id) c, l.n, l.lemma, l.tl, l.gloss, l.de FROM word w JOIN lex l ON l.strong = w.strong AND l.main = 1 WHERE w.id BETWEEN ? AND ? AND l.n > 0 AND l.pos NOT LIKE \'%:T%\' AND l.pos NOT LIKE \'%PREP%\' AND l.pos NOT LIKE \'%CONJ%\' AND l.pos NOT LIKE \'%:P%\' GROUP BY w.strong ORDER BY 1.0 * count(DISTINCT w.id) / (l.n + 20) DESC LIMIT ?', r.start * 100, r.end * 100 + 99, limit);
     },
     /** Other passages that share the most rare words with this one. */
     async similar(r: Range, limit = 12) {
-      const ws = (await core<{ strong: number; n: number }>('SELECT DISTINCT w.strong, l.n FROM word w JOIN lex l ON l.strong = w.strong WHERE w.id BETWEEN ? AND ? AND l.n BETWEEN 2 AND 600', r.start * 100, r.end * 100 + 99)).slice(0, 60);
+      const ws = (await core<{ strong: number; n: number }>('SELECT DISTINCT w.strong, l.n FROM word w JOIN lex l ON l.strong = w.strong AND l.main = 1 WHERE w.id BETWEEN ? AND ? AND l.n BETWEEN 2 AND 600', r.start * 100, r.end * 100 + 99)).slice(0, 60);
       if (!ws.length) return [];
       const rows = await core<{ v: number; strong: number }>(`SELECT DISTINCT id / 100 v, strong FROM word WHERE strong IN (${marks(ws.length)})`, ...ws.map((w) => w.strong));
       const w = new Map(ws.map((x) => [x.strong, Math.log(20000 / x.n)])), score = new Map<number, { s: number; k: number[] }>();

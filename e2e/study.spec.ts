@@ -52,6 +52,10 @@ test('people, map and back', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Paulus' })).toBeVisible();
   await page.keyboard.press('6'); await page.getByLabel('Ort finden', { exact: true }).fill('Ephe'); await page.locator('.res button').first().click();
   await expect(page.locator('.card')).toContainText('Ephesus');
+  // The map stays movable after a place was chosen
+  const label = page.locator('.map button', { hasText: 'Ephesus' }).first(), before = (await label.boundingBox())!;
+  await page.locator('.map').focus(); await page.keyboard.press('ArrowRight');
+  await expect.poll(async () => (await label.boundingBox())!.x).toBeLessThan(before.x - 30);
 });
 test('English interface', async ({ page }) => {
   await page.getByLabel('Einstellungen').click(); await page.getByRole('button', { name: 'English' }).click(); await page.keyboard.press('Escape');
@@ -64,6 +68,17 @@ for (const theme of ['light', 'dark'] as const) test(`accessible in ${theme}`, a
 });
 test('phone layout', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 }); await expect(page.locator('.pane')).toHaveCount(1);
+  expect((await page.locator('.pane .bar').boundingBox())!.height, 'the header fits in one row').toBeLessThan(56);
   await page.locator('.v .w', { hasText: 'Wort' }).first().click(); await expect(page.locator('.lemma')).toHaveText('λόγος');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+test('starts again without a network', async ({ page, context }) => {
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await context.setOffline(true); await page.reload();
+  await expect(page.locator('.where')).toHaveText('Johannes 1'); await expect(page.locator('.v').first()).toContainText('Im Anfang');
+});
+test('the interlinear stays German where Luther has no word of his own', async ({ page }) => {
+  await omni(page, '1. Mose 1'); await page.keyboard.press('Enter'); await page.getByLabel('Mit Urtext Wort für Wort').click();
+  await expect(page.locator('.inter').first().locator('.gl.en').first()).toHaveText('(Akkusativ)');
+  await expect(page.locator('.inter').first()).not.toContainText('<obj.>');
 });

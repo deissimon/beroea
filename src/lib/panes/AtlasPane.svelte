@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { app, type Pane } from '../app.svelte.ts';
   import { t, ui } from '../i18n.svelte.ts';
   import type { Entity } from '../queries.ts';
   import Head from '../ui/Head.svelte';
   let { p }: { p: Pane } = $props();
   type Pt = [number, number]; type MapData = { land: Pt[][]; lakes: Pt[][]; rivers: { k: number; l: Pt[] }[] };
-  let cv = $state<HTMLCanvasElement>(), box = $state<HTMLElement>(), geo = $state.raw<MapData | null>(null), places = $state.raw<Entity[]>([]), only = $state.raw<Set<number> | null>(null), sel = $state.raw<Entity | null>(null), find = $state(''), found = $state.raw<Entity[]>([]);
+  let cv = $state<HTMLCanvasElement>(), box = $state<HTMLElement>(), geo = $state.raw<MapData | null>(null), places = $state.raw<Entity[]>([]), only = $state.raw<Set<number> | null>(null), sel = $state.raw<Entity | null>(null), find = $state('');
   let w = $state(600), h = $state(400), view = $state({ x: 35.4, y: 32.1, k: 130 }); // centre (longitude, latitude) and pixels per degree
   const nm = (e: Entity) => (ui.lang === 'de' && e.de) || e.name;
   const my = (lat: number) => (180 / Math.PI) * Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)), inv = (m: number) => (360 / Math.PI) * Math.atan(Math.exp((m * Math.PI) / 180)) - 90;
@@ -14,7 +15,7 @@
   function fit(ps: Entity[]) { if (!ps.length) return; const xs = ps.map((e) => e.lon!), ys = ps.map((e) => my(e.lat!)), a = Math.min(...xs), b = Math.max(...xs), c = Math.min(...ys), d = Math.max(...ys); view = { x: (a + b) / 2, y: inv((c + d) / 2), k: Math.max(14, Math.min(260, .72 * Math.min(w / Math.max(.01, b - a), h / Math.max(.01, d - c)))) }; }
   $effect(() => { const id = p.ent, passage = p.q === 'passage', r = { start: p.start, end: p.end }, all = places; if (!all.length) return;
     if (passage) app.q.entitiesIn(r).then((es) => { const ps = es.filter((e) => e.lat); only = new Set(ps.map((e) => e.id)); sel = null; fit(ps); });
-    else { only = null; const e = all.find((x) => x.id === id); if (e) { sel = e; view = { x: e.lon!, y: e.lat!, k: Math.max(view.k, 90) }; } } });
+    else { only = null; const e = all.find((x) => x.id === id); if (e) { sel = e; view = { x: e.lon!, y: e.lat!, k: Math.max(untrack(() => view.k), 90) }; } } }); // untracked: reading the view here would recentre forever
   // What is labelled: the most mentioned places first, as long as nothing overlaps
   const labels = $derived.by(() => {
     const out: { e: Entity; x: number; y: number; name: boolean }[] = [], used: [number, number, number, number][] = [];
@@ -42,11 +43,11 @@
     if (ptr.size === 2) { const q = [...ptr].find(([k]) => k !== e.pointerId)![1], r = box!.getBoundingClientRect(); zoom(Math.hypot(n[0] - q[0], n[1] - q[1]) / Math.max(1, Math.hypot(o[0] - q[0], o[1] - q[1])), (n[0] + q[0]) / 2 - r.left, (n[1] + q[1]) / 2 - r.top); }
     else view = { ...view, x: view.x - (n[0] - o[0]) / view.k, y: inv(my(view.y) + (n[1] - o[1]) / view.k) }; ptr.set(e.pointerId, n); }
   function key(e: KeyboardEvent) { const d = 60 / view.k; if (e.key === '+' || e.key === '=') zoom(1.4); else if (e.key === '-') zoom(1 / 1.4); else if (e.key.startsWith('Arrow')) view = { ...view, x: view.x + (e.key === 'ArrowRight' ? d : e.key === 'ArrowLeft' ? -d : 0), y: inv(my(view.y) + (e.key === 'ArrowUp' ? d : e.key === 'ArrowDown' ? -d : 0)) }; else return; e.preventDefault(); e.stopPropagation(); }
-  function look() { const f = find.trim().toLowerCase(); found = f ? places.filter((e) => nm(e).toLowerCase().startsWith(f) || e.name.toLowerCase().startsWith(f)).slice(0, 8) : []; }
+  const found = $derived.by(() => { const f = find.trim().toLowerCase(); return f ? places.filter((e) => nm(e).toLowerCase().startsWith(f) || e.name.toLowerCase().startsWith(f)).slice(0, 8) : []; });
   const km = $derived.by(() => { const per = 111.32 * Math.cos((view.y * Math.PI) / 180) / view.k; const n = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000].find((x) => x / per > 60) ?? 1000; return { n, px: n / per }; });
   const VIEWS: [() => string, typeof view][] = [[() => t('Israel', 'Israel'), { x: 35.3, y: 31.9, k: 130 }], [() => t('Galiläa', 'Galilee'), { x: 35.45, y: 32.8, k: 560 }], [() => t('Paulusreisen', 'Paul’s journeys'), { x: 26, y: 36.5, k: 24 }], [() => t('Alter Orient', 'Ancient Near East'), { x: 39, y: 32.5, k: 24 }]];
 </script>
-<Head {p}><div class="srch"><input class="field" type="search" bind:value={find} oninput={look} placeholder={t('Ort finden', 'Find a place')} aria-label={t('Ort finden', 'Find a place')} />{#if found.length}<div class="res">{#each found as e (e.id)}<button class="row" onclick={() => { app.move(p, { ent: e.id, q: '' }); find = ''; found = []; }}><b>{nm(e)}</b> <span class="soft">{e.brief ?? ''}</span></button>{/each}</div>{/if}</div></Head>
+<Head {p}><div class="srch"><input class="field" type="search" bind:value={find} placeholder={t('Ort finden', 'Find a place')} aria-label={t('Ort finden', 'Find a place')} />{#if found.length}<div class="res">{#each found as e (e.id)}<button class="row" onclick={() => { app.move(p, { ent: e.id, q: '' }); find = ''; }}><b>{nm(e)}</b> <span class="soft">{e.brief ?? ''}</span></button>{/each}</div>{/if}</div></Head>
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="map" bind:this={box} bind:clientWidth={w} bind:clientHeight={h} role="application" tabindex="0" aria-label={t('Karte der biblischen Welt', 'Map of the biblical world')} onpointerdown={down} onpointermove={move} onpointerup={(e) => ptr.delete(e.pointerId)} onpointercancel={(e) => ptr.delete(e.pointerId)} onkeydown={key}
   onwheel={(e) => { e.preventDefault(); const r = box!.getBoundingClientRect(); zoom(Math.exp(-e.deltaY * .0016), e.clientX - r.left, e.clientY - r.top); }}>

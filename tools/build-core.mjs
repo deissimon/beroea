@@ -13,7 +13,7 @@ CREATE TABLE translation(id INTEGER PRIMARY KEY, code TEXT, name TEXT, lang TEXT
 CREATE TABLE verse(id INTEGER PRIMARY KEY, text TEXT NOT NULL, tags TEXT, fmt TEXT);
 CREATE VIRTUAL TABLE fts USING fts5(t, s, content='', tokenize="unicode61 remove_diacritics 2", prefix='2 3');
 CREATE TABLE word(id INTEGER PRIMARY KEY, w TEXT, tl TEXT, gl TEXT, strong INT, sense TEXT, morph TEXT, pre TEXT, ed TEXT);
-CREATE TABLE lex(id TEXT PRIMARY KEY, strong INT, lemma TEXT, tl TEXT, pos TEXT, gloss TEXT, de TEXT, def TEXT, n INT) WITHOUT ROWID;
+CREATE TABLE lex(id TEXT PRIMARY KEY, strong INT, lemma TEXT, tl TEXT, pos TEXT, gloss TEXT, de TEXT, def TEXT, n INT, main INT) WITHOUT ROWID;
 CREATE TABLE rendering(strong INT, tr INT, form TEXT, n INT, PRIMARY KEY(strong, tr, n, form)) WITHOUT ROWID;
 CREATE TABLE alias(old INT PRIMARY KEY, new INT);
 CREATE TABLE xref(src INT, a INT, z INT, votes INT, PRIMARY KEY(src, votes, a, z)) WITHOUT ROWID;
@@ -224,9 +224,12 @@ for (const [k, forms] of agg) {
     deGloss.set(strong, pick.join(', '));
   }
 }
-const insL = db.prepare('INSERT INTO lex VALUES(?,?,?,?,?,?,?,?,?)');
-for (const r of lexRows.values()) insL.run(...r.slice(0, 6), deGloss.get(r[1]) ?? null, r[6], counts.get(r[1]) ?? 0);
-db.exec('CREATE INDEX lex_strong ON lex(strong)');
+const insL = db.prepare('INSERT INTO lex VALUES(?,?,?,?,?,?,?,?,?,?)');
+// One entry stands for the lemma: the sense that the text uses most
+const used = new Map(db.prepare('SELECT sense, count(*) n FROM word GROUP BY sense').all().map((r) => [r.sense, r.n])), head = new Map();
+for (const r of lexRows.values()) if (!head.has(r[1]) || (used.get(r[0]) ?? 0) > (used.get(head.get(r[1])) ?? 0)) head.set(r[1], r[0]);
+for (const r of lexRows.values()) insL.run(...r.slice(0, 6), deGloss.get(r[1]) ?? null, r[6], counts.get(r[1]) ?? 0, head.get(r[1]) === r[0] ? 1 : 0);
+db.exec('CREATE INDEX lex_strong ON lex(strong, main)');
 
 // ── Cross references ──────────────────────────────────────────────────────────
 const insX = db.prepare('INSERT OR IGNORE INTO xref VALUES(?,?,?,?)'); let nx = 0;

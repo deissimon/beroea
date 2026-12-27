@@ -9,7 +9,7 @@
   let { p }: { p: Pane } = $props();
   let lex = $state.raw<Lex[]>([]), stats = $state.raw<Awaited<ReturnType<typeof app.q.wordStats>> | null>(null), rend = $state.raw<{ form: string; n: number }[]>([]), comp = $state.raw<Awaited<ReturnType<typeof app.q.companions>>>([]), occ = $state.raw<Verse[]>([]), lsj = $state('');
   let tr = $state(0), book = $state(0), form = $state(''), find = $state(''), found = $state.raw<Lex[]>([]);
-  const heb = $derived(p.strong > HEBMARK), tagged = $derived(app.translations.filter((x) => x.tagged && x.id < 20)), useTr = $derived(tr || (tagged.some((x) => x.id === app.tr) ? app.tr : ui.lang === 'de' ? 1 : 10));
+  const heb = $derived(p.strong > HEBMARK), tagged = $derived(app.translations.filter((x) => x.tagged === 1 && x.id < 20)), useTr = $derived(tr || (tagged.some((x) => x.id === app.tr) ? app.tr : ui.lang === 'de' ? 1 : 10));
   $effect(() => { const s = p.strong; let live = true; book = 0; form = ''; lsj = ''; comp = [];
     Promise.all([app.q.lex(s), app.q.wordStats(s)]).then(([l, st]) => { if (!live) return; lex = l; stats = st; app.q.companions(s).then((c) => live && (comp = c)); if (s < HEBMARK && l[0]) app.q.lsj(l[0].id).then((x) => live && (lsj = x ?? '')); });
     return () => { live = false; }; });

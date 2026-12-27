@@ -34,6 +34,15 @@ test('Kautzsch is renumbered to the common verse numbers', async () => {
   const [v] = await q.verses(3, { start: vid(39, 4, 5), end: vid(39, 4, 5) });
   assert.match(v.text, /Elia/);
 });
+test('automatic word links hold up in passages checked by hand', async () => {
+  const at = async (tr: number, id: number, word: string) => { const [v] = await q.verses(tr, { start: id, end: id }); return v.tags.find(([a, z]) => v.text.slice(a, z).includes(word))?.[2]; };
+  assert.equal(await at(2, vid(43, 3, 16), 'eingeborenen'), 3439);
+  assert.equal(await at(2, vid(19, 23, 1), 'Jehova'), 103068, 'a wording Luther never uses');
+  assert.equal(await at(2, vid(19, 23, 1), 'Hirte'), 107462);
+  assert.equal(await at(13, vid(45, 8, 28), 'love'), 25);
+  assert.equal(await at(12, vid(1, 1, 1), 'created'), 101254);
+  assert.equal((await q.lex(107462))[0].gloss, 'to pasture');
+});
 test('search', async () => {
   const n = async (s: string, tr = 1) => (await q.search(s, tr)).total;
   assert.ok(await n('gnade') > 100);

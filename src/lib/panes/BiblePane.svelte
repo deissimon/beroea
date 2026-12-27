@@ -73,6 +73,10 @@
     for (const [a, z, s] of v?.tags ?? []) { if (!pool.has(s)) pool.set(s, []); pool.get(s)!.push(v!.text.slice(a, z)); }
     return row.ws.map((w) => { const l = pool.get(w.strong); return l?.length ? l.shift()! : ''; });
   }
+  // Where the translation has no word of its own: the usual German wording of the lemma. Particles that Luther
+  // renders by whatever the sentence needs get a plain name instead.
+  const PARTICLES: Record<number, string> = { 3588: 'der, die, das', 100853: '(Akkusativ)', 100834: 'der, welcher', 2532: 'und', 1161: 'aber, und' };
+  const plain = (w: Word) => (ui.lang === 'de' ? (PARTICLES[w.strong] ?? w.de?.split(', ')[0]) || w.gl : w.gl) || ' ';
   const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['', '']];
 </script>
 
@@ -96,7 +100,7 @@
     {#each LANGS as [lang, name]}
       <h3>{name || t('Urtext', 'Original text')}</h3>
       {#each app.translations.filter((x) => (lang ? x.lang === lang : x.id >= 20)) as x (x.id)}
-        <label><input type="checkbox" checked={p.trs.includes(x.id)} onchange={() => toggle(x.id)} /><b>{x.code}</b><span>{x.name}</span>{#if x.tagged && x.id < 20}<i title={t('Jedes Wort ist mit dem Urtext verknüpft', 'Every word is linked to the original')}>{t('verknüpft', 'linked')}</i>{/if}</label>
+        <label><input type="checkbox" checked={p.trs.includes(x.id)} onchange={() => toggle(x.id)} /><b>{x.code}</b><span>{x.name}</span>{#if x.id < 20}<i title={x.tagged === 1 ? t('Von Hand mit dem Urtext verknüpft', 'Linked to the original by hand') : t('Automatisch mit dem Urtext verknüpft, einzelne Wörter können falsch zugeordnet sein', 'Linked to the original automatically, some words may be linked wrongly')}>{x.tagged === 1 ? t('verknüpft', 'linked') : t('automatisch verknüpft', 'linked automatically')}</i>{/if}</label>
       {/each}
     {/each}
   </div>
@@ -123,7 +127,7 @@
             {@const gl = glosses(row)}
             <div class="inter" data-v={row.id} dir={isOT(row.id) ? 'rtl' : 'ltr'}>
               {#each row.ws as w, i (w.id)}{#if w.ed === null || /n|^Q|^L|R/i.test(w.ed)}
-                <button class="iw" data-s={w.strong || null} title={describeMorph(w.morph, ui.lang)}><span class={isOT(row.id) ? 'he' : 'gr'}>{w.w}</span><span class="tl">{w.tl}</span>{#if gl[i]}<span class="gl">{gl[i]}</span>{:else}<span class="gl en">{w.gl || ' '}</span>{/if}</button>{/if}
+                <button class="iw" data-s={w.strong || null} title={describeMorph(w.morph, ui.lang)}><span class={isOT(row.id) ? 'he' : 'gr'}>{w.w}</span><span class="tl">{w.tl}</span>{#if gl[i]}<span class="gl">{gl[i]}</span>{:else}<span class="gl en">{plain(w)}</span>{/if}</button>{/if}
               {/each}
             </div>
           {/if}
@@ -163,9 +167,11 @@
   .line { display: grid; grid-template-columns: 30px repeat(var(--cols), minmax(0, 1fr)); gap: 0 18px; padding: 6px 4px; border-radius: 6px; font-size: calc(var(--size) * .94); } .line .vn { font-size: 13px; align-self: start; padding-top: 7px; text-align: left; } .line.picked { box-shadow: inset 3px 0 0 var(--blue); }
   .heads { position: sticky; top: -20px; background: var(--page); font: 600 14px var(--sans); z-index: 2; border-bottom: 1px solid var(--line); border-radius: 0; }
   .inter { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 8px 4px; padding: 8px 0 14px; }
-  .iw { display: flex; flex-direction: column; align-items: center; padding: 3px 7px; border-radius: 6px; font-family: var(--sans); font-size: 13px; line-height: 1.35; } .iw:hover { background: var(--purple-wash); } .iw .he, .iw .gr { font-size: 21px; color: var(--purple); line-height: 1.5; } .tl { color: var(--soft); font-style: italic; } .gl { font-weight: 600; direction: ltr; } .gl.en { font-weight: 400; }
+  .iw { display: flex; flex-direction: column; align-items: center; padding: 3px 7px; border-radius: 6px; font-family: var(--sans); font-size: 13px; line-height: 1.35; } .iw:hover { background: var(--purple-wash); } .iw .he, .iw .gr { font-size: 21px; color: var(--purple); line-height: 1.5; } .tl { color: var(--soft); font-style: italic; direction: ltr; unicode-bidi: isolate; } .gl { font-weight: 600; direction: ltr; } .gl.en { font-weight: 400; }
   .turn { display: flex; justify-content: space-between; margin-top: 30px; }
   .tools { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 14px; background: var(--page); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 34px rgb(10 20 50 / .26); max-width: calc(100% - 16px); overflow-x: auto; white-space: nowrap; }
   @container (max-width: 560px) { .tools .btn span { display: none; } }
+  /* Phones: everything in one row, reading as paragraphs or word by word stays one tap away */
+  @container (max-width: 420px) { .where { font-size: 17px; padding-inline: 2px; } .modes { gap: 0; } .modes .icon, .icon { width: 32px; } .trs { max-width: 76px; padding-inline: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
   .cols { display: flex; gap: 5px; } .dot { width: 25px; height: 25px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--ink) 25%, transparent); } .dot.sel { box-shadow: 0 0 0 2px var(--page), 0 0 0 4px var(--blue); }
 </style>
