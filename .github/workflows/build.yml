@@ -21,9 +21,19 @@ jobs:
         with:
           path: data/dist
           key: data-${{ hashFiles('tools/**', 'src/lib/bible/**', 'src/lib/map.json') }}
+      - id: sources
+        if: steps.data.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with: { path: data/raw, key: "sources-${{ hashFiles('tools/fetch.mjs') }}", restore-keys: sources- }
+      - name: Download the sources
+        if: steps.data.outputs.cache-hit != 'true'
+        run: npm run data:fetch
+      - if: steps.data.outputs.cache-hit != 'true' && steps.sources.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with: { path: data/raw, key: "sources-${{ hashFiles('tools/fetch.mjs') }}" }
       - name: Build the databases
         if: steps.data.outputs.cache-hit != 'true'
-        run: npm run data:fetch && npm run data:build
+        run: npm run data:build
       - run: npm run check
       - run: npm test
       - name: Browser tests

@@ -8,19 +8,33 @@ const dbs: Record<string, any> = {};
 let pool: any, manifest: Manifest;
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 
-/** Which version of a database is completely installed. Written last, so an interrupted download starts over. */
+/** Which version of a database is completely installed, and in which file: "version /file.db". Written last, so an interrupted download changes nothing. */
 const stamp = {
-  async get(name: string) { return (await (await caches.open('beroea-installed')).match('/' + name))?.text(); },
-  async set(name: string, v: string | null) { const c = await caches.open('beroea-installed'); if (v) await c.put('/' + name, new Response(v)); else await c.delete('/' + name); },
+  async get(name: string) {
+    const s = await (await (await caches.open('beroea-installed')).match('/' + name))?.text(); if (!s) return null;
+    const [version, file = `/${name}.db`] = s.split(' ');
+    return pool.getFileNames().includes(file) ? { version, file } : null;
+  },
+  async set(name: string, version: string, file: string) { await (await caches.open('beroea-installed')).put('/' + name, new Response(`${version} ${file}`)); },
+  async clear(name: string) { await (await caches.open('beroea-installed')).delete('/' + name); },
 };
-const installed = async (name: string) => pool.getFileNames().includes(`/${name}.db`) && !!(await stamp.get(name));
+const drop = (file: string) => { if (pool.getFileNames().includes(file)) pool.unlink(file); };
 
+/** Puts the current version in place. The one before stays usable until the new one is complete, unless there is no room for both. */
 async function install(name: string, base: string) {
-  const m = manifest[name], file = `/${name}.db`;
-  if ((await installed(name)) && (await stamp.get(name)) === m.version) return;
-  dbs[name]?.close(); delete dbs[name];
-  await stamp.set(name, null);
-  if (pool.getFileNames().includes(file)) pool.unlink(file);
+  const m = manifest[name], old = await stamp.get(name);
+  if (old?.version === m.version) return;
+  const file = old?.file === `/${name}.db` ? `/${name}-b.db` : `/${name}.db`;
+  drop(file); // what an interrupted download left behind
+  if (old) {
+    const { quota = Infinity, usage = 0 } = await navigator.storage.estimate();
+    if (quota - usage < m.bytes * 1.05) { dbs[name]?.close(); delete dbs[name]; await stamp.clear(name); drop(old.file); }
+  }
+  try { await load(name, m, file, base); } catch (e) { drop(file); throw e; }
+  await stamp.set(name, m.version, file);
+  if (old) { dbs[name]?.close(); delete dbs[name]; drop(old.file); }
+}
+async function load(name: string, m: Manifest[string], file: string, base: string) {
   let i = 0, got = 0;
   const packed = new ReadableStream<Uint8Array<ArrayBuffer>>({
     async pull(c) {
@@ -36,10 +50,9 @@ async function install(name: string, base: string) {
   // database could be given the same slot, so the name is taken before the download starts.
   const hold = new pool.OpfsSAHPoolDb(file); hold.exec('CREATE TABLE hold(x)'); hold.close();
   const wrote = await pool.importDb(file, async () => { const { done, value } = await rd.read(); return done ? undefined : value; });
-  if (wrote !== m.bytes) { pool.unlink(file); throw new Error(`${name}: ${wrote} of ${m.bytes} bytes`); }
-  await stamp.set(name, m.version);
+  if (wrote !== m.bytes) throw new Error(`${name}: ${wrote} of ${m.bytes} bytes`);
 }
-const open = (name: string) => { dbs[name] = new pool.OpfsSAHPoolDb(`/${name}.db`); };
+const open = async (name: string) => { dbs[name] = new pool.OpfsSAHPoolDb((await stamp.get(name))!.file); };
 
 const actions: Record<string, (a: any) => Promise<unknown>> = {
   async init({ base }) {
@@ -48,13 +61,17 @@ const actions: Record<string, (a: any) => Promise<unknown>> = {
     const cached = await caches.open('beroea-manifest');
     try { const r = await fetch(base + 'manifest.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); await cached.put('manifest', r.clone()); manifest = await r.json(); }
     catch (e) { const r = await cached.match('manifest'); if (!r) throw e; manifest = await r.json(); }
-    await install('core', base); open('core');
-    open('user'); dbs.user.exec(USER_SCHEMA);
-    const library = await installed('library');
-    if (library) open('library'); // an older library keeps working until the person updates it
-    return { library, libraryBytes: manifest.library?.packed ?? 0 };
+    // Without the update the program goes on with the text it has and tries again at the next start
+    try { await install('core', base); } catch (e) { if (!(await stamp.get('core'))) throw e; console.warn('core update failed', e); }
+    await open('core');
+    dbs.user = new pool.OpfsSAHPoolDb('/user.db'); dbs.user.exec(USER_SCHEMA);
+    const library = await stamp.get('library');
+    // A start cut short between two steps can leave a second copy behind
+    for (const n of ['core', 'library']) { const cur = await stamp.get(n); if (cur) for (const f of [`/${n}.db`, `/${n}-b.db`]) if (f !== cur.file) drop(f); }
+    if (library) await open('library'); // an older library keeps working until the person updates it
+    return { library: !!library, libraryOld: !!library && !!manifest.library && library.version !== manifest.library.version, libraryBytes: manifest.library?.packed ?? 0 };
   },
-  async library({ base }) { await install('library', base); open('library'); return true; },
+  async library({ base }) { await install('library', base); dbs.library?.close(); await open('library'); return true; },
   async query({ db, sql, params }) {
     if (!dbs[db]) throw new Error(`${db} is not open`);
     return dbs[db].exec({ sql, bind: params?.length ? params : undefined, rowMode: 'object', returnValue: 'resultRows' });

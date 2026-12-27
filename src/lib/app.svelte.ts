@@ -32,6 +32,7 @@ class App {
   progress = $state<{ name: string; got: number; total: number } | null>(null);
   translations = $state.raw<Translation[]>([]); works = $state.raw<Work[]>([]);
   hasLibrary = $state(false);
+  libraryOld = $state(false);
   panes = $state<Pane[]>([]); focus = $state(0);
   theme = $state<'auto' | 'light' | 'dark'>('auto'); size = $state(19);
   selection = $state<Range | null>(null);
@@ -43,7 +44,7 @@ class App {
     try {
       this.boot = await connect((name, got, total) => (this.progress = { name, got, total }));
       this.progress = null;
-      this.q = makeQueries(this.boot.driver); this.hasLibrary = this.boot.driver.hasLibrary;
+      this.q = makeQueries(this.boot.driver); this.hasLibrary = this.boot.driver.hasLibrary; this.libraryOld = !!this.boot.libraryOld;
       this.translations = await this.q.translations(); this.works = await this.q.works();
       const kv = Object.fromEntries((await this.user<{ key: string; value: string }>('SELECT * FROM kv')).map((r) => [r.key, r.value]));
       if (kv.lang) ui.lang = kv.lang as Lang;
@@ -61,7 +62,7 @@ class App {
   }
   async installLibrary() {
     await this.boot.installLibrary?.(); this.progress = null;
-    this.q = makeQueries(this.boot.driver); this.works = await this.q.works(); this.hasLibrary = true;
+    this.q = makeQueries(this.boot.driver); this.works = await this.q.works(); this.hasLibrary = true; this.libraryOld = false;
   }
   private sql = <T = any>(sql: string, ...p: Param[]) => this.boot.driver.query<T>('user', sql, p);
   user = <T = any>(sql: string, ...p: Param[]) => { if (this.folder && /^(INSERT|UPDATE|DELETE)\b.*?\b(mark|note|plan)\b/.test(sql)) this.syncSoon(3000); return this.sql<T>(sql, ...p); };

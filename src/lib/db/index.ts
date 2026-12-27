@@ -1,7 +1,7 @@
 import type { DbName, Driver, Param } from './types.ts';
 
 export const isTauri = '__TAURI_INTERNALS__' in globalThis;
-export interface Boot { driver: Driver; libraryBytes: number; installLibrary?: () => Promise<void> }
+export interface Boot { driver: Driver; libraryBytes: number; libraryOld?: boolean; installLibrary?: () => Promise<void> }
 export type Progress = (name: string, got: number, total: number) => void;
 
 export async function connect(onProgress: Progress): Promise<Boot> {
@@ -20,8 +20,8 @@ export async function connect(onProgress: Progress): Promise<Boot> {
   };
   const call = <T,>(action: string, args: unknown) => new Promise<T>((res, rej) => { waiting.set(++n, [res, rej]); worker.postMessage({ id: n, action, args }); });
   const base = new URL('./data/', document.baseURI).href;
-  const r = await call<{ library: boolean; libraryBytes: number }>('init', { base });
+  const r = await call<{ library: boolean; libraryOld: boolean; libraryBytes: number }>('init', { base });
   navigator.storage?.persist?.();
   const driver: Driver = { hasLibrary: r.library, query: (db, sql, params = []) => call('query', { db, sql, params }) };
-  return { driver, libraryBytes: r.libraryBytes, installLibrary: async () => { await call('library', { base }); driver.hasLibrary = true; } };
+  return { driver, libraryBytes: r.libraryBytes, libraryOld: r.libraryOld, installLibrary: async () => { await call('library', { base }); driver.hasLibrary = true; } };
 }

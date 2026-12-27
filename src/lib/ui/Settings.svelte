@@ -39,10 +39,10 @@
   <h3>{t('Darstellung', 'Appearance')}</h3><div class="chips">{#each [['auto', t('Wie das System', 'Match system')], ['light', t('Hell', 'Light')], ['dark', t('Dunkel', 'Dark')]] as [k, l]}<button class="chip" class:on={app.theme === k} onclick={() => set('theme', k)}>{l}</button>{/each}</div>
   <h3><label for="size">{t('Schriftgröße', 'Text size')}</label></h3><input id="size" type="range" min="14" max="30" value={app.size} oninput={(e) => set('size', e.currentTarget.value)} />
   <p class="read">{t('Im Anfang war das Wort', 'In the beginning was the Word')}</p>
-  {#if !app.hasLibrary && app.boot.installLibrary}
+  {#if (!app.hasLibrary || app.libraryOld) && app.boot.installLibrary}
     <h3>{t('Kommentare und Lexika', 'Commentaries and dictionaries')}</h3>
     <p class="soft">{t(`14 Kommentare und 6 Nachschlagewerke, ${num(Math.round(app.boot.libraryBytes / 1e6))} MB. Danach offline verfügbar.`, `14 commentaries and 6 reference works, ${num(Math.round(app.boot.libraryBytes / 1e6))} MB. Available offline afterwards.`)}</p>
-    {#if app.progress}<progress max={app.progress.total} value={app.progress.got}></progress>{:else}<button class="btn main" disabled={busy} onclick={library}>{t('Bibliothek laden', 'Download library')}</button>{/if}{#if fail}<p>{fail}</p>{/if}
+    {#if app.progress}<progress max={app.progress.total} value={app.progress.got}></progress>{:else}<button class="btn main" disabled={busy} onclick={library}>{app.libraryOld ? t('Bibliothek aktualisieren', 'Update library') : t('Bibliothek laden', 'Download library')}</button>{/if}{#if fail}<p>{fail}</p>{/if}
   {/if}
   <h3>{t('Deine Daten', 'Your data')}</h3>
   <p class="soft">{t('Notizen und Markierungen bleiben auf diesem Gerät, solange du keinen gemeinsamen Ordner wählst. Es gibt kein Konto.', 'Notes and highlights stay on this device unless you choose a shared folder. There is no account.')}</p>

@@ -29,13 +29,21 @@ const files = [
 ];
 
 let failed = 0;
+/** Servers are busy now and then: five more attempts, after 3 to 48 seconds. What is missing for good (404) fails at once. */
+async function download(url) {
+  for (let i = 0; ; i++) {
+    let error, wait = true;
+    try { const res = await fetch(encodeURI(url)); if (res.ok) return Buffer.from(await res.arrayBuffer()); error = new Error(`HTTP ${res.status} ${url}`); wait = res.status >= 500 || res.status === 429 || res.status === 408; }
+    catch (e) { error = e; }
+    if (!wait || i === 5) throw error;
+    await new Promise((r) => setTimeout(r, 3000 * 2 ** i * (1 + Math.random() / 4)));
+  }
+}
 async function get([rel, url]) {
   const out = join(RAW, rel);
   if (!existsSync(out)) {
     mkdirSync(dirname(out), { recursive: true });
-    const res = await fetch(encodeURI(url));
-    if (!res.ok) { failed++; console.error(`FAIL ${res.status} ${rel}  ${url}`); return; }
-    writeFileSync(out + '.part', Buffer.from(await res.arrayBuffer()));
+    writeFileSync(out + '.part', await download(url));
     renameSync(out + '.part', out);
     console.log(`${(statSync(out).size / 1e6).toFixed(1)} MB  ${rel}`);
   }
