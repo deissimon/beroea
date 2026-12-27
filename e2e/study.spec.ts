@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-const errors: string[] = [];
-test.beforeEach(async ({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.locator('.vn').first().waitFor(); });
+const errors: string[] = [], START = 60_000; // the first start sets up the whole database
+test.beforeEach(async ({ page }) => { errors.length = 0; page.on('pageerror', (e) => errors.push(e.message)); await page.goto('/'); await page.locator('.vn').first().waitFor({ timeout: START }); });
 test.afterEach(() => expect(errors).toEqual([]));
 const omni = async (page: Page, text: string) => { await page.keyboard.press('/'); await page.keyboard.type(text); await expect(page.getByRole('option').first()).toBeVisible(); };
 
@@ -75,7 +75,7 @@ test('phone layout', async ({ page }) => {
 test('starts again without a network', async ({ page, context }) => {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await context.setOffline(true); await page.reload();
-  await expect(page.locator('.where')).toHaveText('Johannes 1'); await expect(page.locator('.v').first()).toContainText('Im Anfang');
+  await expect(page.locator('.where')).toHaveText('Johannes 1', { timeout: START }); await expect(page.locator('.v').first()).toContainText('Im Anfang');
 });
 test('the interlinear stays German where Luther has no word of his own', async ({ page }) => {
   await omni(page, '1. Mose 1'); await page.keyboard.press('Enter'); await page.getByLabel('Mit Urtext Wort für Wort').click();
@@ -86,4 +86,9 @@ test('a Greek word leads to the Septuagint', async ({ page }) => {
   await page.locator('.v .w', { hasText: 'Gnade' }).first().click(); await expect(page.locator('.lemma')).toHaveText('χάρις');
   await page.getByText('Im griechischen Alten Testament').click(); await page.getByRole('button', { name: 'Alle in der Suche öffnen' }).click();
   await expect(page.getByLabel('Übersetzung', { exact: true })).toHaveValue('22'); await expect(page.locator('.sum b')).not.toHaveText('0');
+});
+test('a New Testament alone says so in the Old Testament', async ({ page }) => {
+  await page.getByRole('button', { name: 'LUT', exact: true }).click(); await page.getByText('Albrecht, Neues Testament').click(); await page.getByText('Luther 1912').click(); await page.keyboard.press('Escape');
+  await expect(page.locator('.heads b, .trs')).toHaveText(['ALB']); await omni(page, '1. Mose 1'); await page.keyboard.press('Enter');
+  await expect(page.getByText('Albrecht, Neues Testament enthält dieses Buch nicht')).toBeVisible();
 });

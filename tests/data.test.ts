@@ -12,7 +12,7 @@ const core = (sql: string) => driver.query('core', sql);
 test('every translation is complete and clean', async () => {
   for (const t of await q.translations()) {
     const [{ n }] = await core(`SELECT count(*) n FROM verse WHERE id BETWEEN ${t.id * 1e8} AND ${(t.id + 1) * 1e8}`) as any;
-    const want = t.id === 20 ? 23000 : t.id === 21 ? 7900 : t.id === 22 ? 22800 : 31080; // the Greek Old Testament lacks some verses of the Hebrew
+    const want = t.id === 4 ? 7920 : t.id === 20 ? 23000 : t.id === 21 ? 7900 : t.id === 22 ? 22800 : 31080; // the Greek Old Testament lacks some verses of the Hebrew
     assert.ok(n >= want, `${t.code} has ${n} verses`);
     const bad = await core(`SELECT id, text FROM verse WHERE id BETWEEN ${t.id * 1e8} AND ${(t.id + 1) * 1e8} AND (text LIKE '%\\%' OR text LIKE '%|%' OR text LIKE '%  %' OR text LIKE '%strong=%') LIMIT 3`);
     assert.deepEqual(bad.map((b: any) => b.text), [], t.code);
@@ -43,6 +43,12 @@ test('automatic word links hold up in passages checked by hand', async () => {
   assert.equal(await at(13, vid(45, 8, 28), 'love'), 25);
   assert.equal(await at(12, vid(1, 1, 1), 'created'), 101254);
   assert.equal((await q.lex(107462))[0].gloss, 'to pasture');
+});
+test('Albrecht: verses in place, notes apart from the text', async () => {
+  const at = async (id: number) => (await q.verses(4, { start: id, end: id }))[0];
+  assert.match((await at(vid(43, 3, 16))).text, /^Denn so sehr hat Gott die Welt geliebt, daß er/); assert.match((await at(vid(66, 22, 21))).text, /^Die Gnade des Herrn Jesus Christus/); assert.match((await at(vid(58, 11, 1))).text, /^Glauben heißt/);
+  const [n] = (await at(vid(40, 5, 3))).fmt.n!; assert.equal((await at(vid(40, 5, 3))).text.slice(0, n[0]), '"Selig sind'); assert.match(n[1], /glücklich zu preisen/);
+  assert.ok((await at(vid(40, 17, 20))).fmt.n!.some(([, x]) => x.includes('Beten und Fasten')), 'verse 21, which he leaves out, is quoted in the note'); assert.equal(await at(vid(40, 17, 21)), undefined);
 });
 test('Septuagint and Vulgate stand at the right verses', async () => {
   const at = async (tr: number, id: number) => (await q.verses(tr, { start: id, end: id }))[0];

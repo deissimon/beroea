@@ -1,6 +1,6 @@
 // Builds data/dist/core.db: Bibles, tagged originals, lexicon, cross references, people and places.
 import { join } from 'node:path';
-import { openOut, finish, read, lines, parseUsfm, usfmFiles, osisVid, STEP, cleanHtml } from './lib.mjs';
+import { openOut, finish, read, lines, parseUsfm, swordBible, unent, usfmFiles, osisVid, STEP, cleanHtml } from './lib.mjs';
 import { ancient } from './ancient.mjs';
 import { germanName } from './names-de.mjs';
 import { BOOKS, vid } from '../src/lib/bible/books.ts';
@@ -210,6 +210,24 @@ for (const [tr, code, name, lang, year, dir, tagged] of TR) {
   log(code, merged.size, 'verses', isT ? `tags found in the original verse: ${((hit / (hit + miss)) * 100).toFixed(1)}%` : '');
   if (isT && process.argv.includes('-v')) console.log([...missBy].sort((a, b) => b[1] - a[1]).slice(0, 12));
   hit = miss = 0; missBy.clear();
+}
+// Albrecht's New Testament with his notes. Its Psalms are left out: this source has lost their verse boundaries.
+{
+  const chapters = db.prepare('SELECT (id - 1100000000) / 1000 c, max(id % 1000) n FROM verse WHERE id BETWEEN 1140000000 AND 1199999999 GROUP BY c ORDER BY c').all().map((r) => [Math.floor(r.c / 1000), r.c % 1000, r.n]);
+  const plain = (x) => unent(x.replace(/<[^>]+>/g, '')).replace(/\s+/g, ' '); let n = 0, notes = 0; const out = [];
+  swordBible('GerAlbrecht/modules/texts/ztext/geralbrecht', 'nt', chapters, (id, raw) => {
+    let text = ''; const list = [];
+    for (const part of raw.replace(/<title[^>]*>.*?<\/title>/gs, '').split(/(<note[^>]*>.*?<\/note>)/s)) {
+      if (part.startsWith('<note')) { const x = plain(part).trim(); if (x) list.push([text.trimEnd().length, x]); continue; }
+      const x = plain(part); text += text === '' || text.endsWith(' ') ? x.trimStart() : x;
+    }
+    text = text.replace(/ A\|\s*$/, '').replace('sein[3].', 'sein.').trim(); notes += list.length; // two slips of the source, John 10:39 and 1 Timothy 2:9
+    // Verses that the oldest manuscripts lack: he leaves them out and quotes them in a note, which goes to the verse before
+    if (!text) { const p = out.at(-1); for (const [, x] of list) p.list.push([p.text.length, x]); return; }
+    out.push({ id, text, list });
+  });
+  for (const v of out) { n++; insV.run(4e8 + v.id, v.text, null, v.list.length ? JSON.stringify({ n: v.list }) : null); insF.run(4e8 + v.id, fold(v.text), ''); }
+  insT.run(4, 'ALB', 'Albrecht, Neues Testament', 'de', '1926', 0, PD, 'https://www.crosswire.org/sword/modules/ModInfo.jsp?modName=GerAlbrecht'); log('ALB', n, 'verses', notes, 'notes');
 }
 // The Septuagint and the Vulgate, renumbered. Greek words get the lemma that the same form has in the New Testament.
 {

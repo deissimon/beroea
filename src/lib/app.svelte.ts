@@ -110,7 +110,7 @@ class App {
 
   get bible(): Pane | undefined { const f = this.panes.find((p) => p.id === this.focus && p.type === 'bible'); return f ?? this.panes.find((p) => p.type === 'bible' && p.linked) ?? this.panes.find((p) => p.type === 'bible'); }
   /** The translation used for previews, search results and quotations. */
-  get tr(): number { const b = this.bible?.trs.find((x) => x < 20); return b ?? (ui.lang === 'de' ? 1 : 10); }
+  get tr(): number { const b = this.bible?.trs.find((x) => x < 20 && x !== 4 /* Albrecht has no Old Testament */); return b ?? (ui.lang === 'de' ? 1 : 10); }
   code(tr: number) { return this.translations.find((x) => x.id === tr)?.code ?? ''; }
 
   /** Moves a pane to something new and remembers where it was. */

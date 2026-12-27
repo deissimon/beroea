@@ -8,7 +8,7 @@ const step = 'https://raw.githubusercontent.com/STEPBible/STEPBible-Data/master/
 const S = 'STEPBible.org CC BY.txt';
 export const BIBLES = ['deu1912', 'deuelo', 'deutkw', 'eng-kjv2006', 'engwebp', 'engbsb', 'eng-asv', 'engylt', 'engDBY', 'grcbyz', 'grcbrent', 'latVUC'];
 export const COMMENTARIES = ['matthew-henry', 'jamieson-fausset-brown', 'john-gill', 'adam-clarke', 'keil-delitzsch', 'calvincommentaries', 'barnes', 'scofield', 'geneva', 'luther', 'pnt', 'rieger', 'mak', 'tyndale'];
-export const SWORD = ['ISBE', 'Easton', 'Smith', 'Nave', 'Torrey', 'Hitchcock', 'Rieger', 'MAK', 'Luther', 'CalvinCommentaries'];
+export const SWORD = ['ISBE', 'Easton', 'Smith', 'Nave', 'Torrey', 'Hitchcock', 'Rieger', 'MAK', 'Luther', 'CalvinCommentaries', 'GerAlbrecht'];
 
 const files = [
   ...BIBLES.map((id) => [`ebible/${id}.zip`, `https://ebible.org/Scriptures/${id}_usfm.zip`]),

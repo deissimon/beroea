@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite'; import { join } from 'node:path';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { DIST } from './lib.mjs'; import { align } from './align.mjs'; import { fold, HEB } from '../src/lib/bible/fold.ts';
-const JOBS = [[2, [1]], [3, [1]], [12, [10, 11]], [13, [11, 10]], [14, [11, 10]], [15, [11, 10]]], file = join(DIST, 'core.db');
+const JOBS = [[2, [1]], [3, [1]], [4, [1]], [12, [10, 11]], [13, [11, 10]], [14, [11, 10]], [15, [11, 10]]], file = join(DIST, 'core.db');
 if (!isMainThread) {
   const [tr, pivots] = workerData, db = new DatabaseSync(file, { readOnly: true });
   const load = (t) => new Map(db.prepare('SELECT id, text, tags FROM verse WHERE id BETWEEN ? AND ?').all(t * 1e8, (t + 1) * 1e8 - 1).map((r) => { const f = JSON.parse(r.tags ?? '[]'), tags = []; let p = 0; for (let i = 0; i < f.length; i += 3) { tags.push([p + f[i], f[i + 1], f[i + 2]]); p += f[i] + f[i + 1]; } return [r.id % 1e8, { text: r.text, tags }]; }));

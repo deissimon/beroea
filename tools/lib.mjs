@@ -115,6 +115,23 @@ export function parseUsfm(src, emit) {
   flush();
 }
 
+/**
+ * SWORD Bibles (zText): calls emit(vid, markup) for one testament.
+ * The file has one slot per verse and no numbers, so the number of verses in each chapter of the KJV must be known.
+ * @param chapters [[book, chapter, verses], …] in order
+ */
+export function swordBible(base, testament, chapters, emit) {
+  const f = (x) => readFileSync(join(RAW, 'sword', base, testament + x)), at = f('.bzs'), idx = f('.bzv'), dat = f('.bzz'), cache = new Map();
+  const slot = (i) => {
+    const b = idx.readUInt32LE(i * 10), o = idx.readUInt32LE(i * 10 + 4), n = idx.readUInt16LE(i * 10 + 8); if (!n) return '';
+    if (!cache.has(b)) { const p = at.readUInt32LE(b * 12); cache.set(b, inflateSync(dat.subarray(p, p + at.readUInt32LE(b * 12 + 4)))); }
+    return cache.get(b).subarray(o, o + n).toString('utf8');
+  };
+  let i = 2, book = 0; // two slots for the module and the testament, then one for every book and every chapter
+  for (const [b, c, n] of chapters) { if (b !== book) { book = b; i++; } i++; for (let v = 1; v <= n; v++) { const t = slot(i++); if (t) emit(b * 1e6 + c * 1e3 + v, t); } }
+  if (i * 10 !== idx.length) throw new Error(`${base}: ${idx.length / 10} slots, expected ${i}`);
+}
+
 /** SWORD dictionaries: compressed (zLD) and plain (RawLD). */
 export function swordDict(base, compressed, enc = 'utf8') {
   const f = (x) => readFileSync(join(RAW, 'sword', base + x));

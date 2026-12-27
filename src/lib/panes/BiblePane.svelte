@@ -24,7 +24,7 @@
         if (!live) return;
         const ids = [...new Set(cols.flatMap((c) => c.map((v) => v.id)))].sort((a, b) => a - b), by = cols.map((c) => new Map(c.map((v) => [v.id, v])));
         const wb = new Map<number, Word[]>(); for (const w of ws) { const id = Math.floor(w.id / 100); if (!wb.has(id)) wb.set(id, []); wb.get(id)!.push(w); }
-        rows = ids.map((id) => ({ id, vs: by.map((m) => m.get(id)), ws: wb.get(id) ?? [] })); shown = key;
+        rows = ids.map((id) => ({ id, vs: by.map((m) => m.get(id)), ws: wb.get(id) ?? [] })); shown = key; loaded = true;
       }
       await tick(); if (!live) return;
       const el = target % 1000 ? body?.querySelector<HTMLElement>(`[data-n="${target}"]`) : null;
@@ -34,7 +34,7 @@
   });
 
   // When panes come and go the text reflows; the verse at hand stays where the eye left it
-  let width = $state(0);
+  let width = $state(0), loaded = $state(false);
   $effect(() => { void width; const s = app.selection; if (!s || !body) return;
     const el = body.querySelector<HTMLElement>(`[data-n="${s.start}"]`); if (!el) return;
     const top = el.offsetTop - body.scrollTop; if (top < 20 || top > body.clientHeight - 130) body.scrollTo({ top: Math.max(0, el.offsetTop - body.clientHeight * .4) }); });
@@ -108,6 +108,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div class="scroll text" class:lines={!single} bind:this={body} bind:clientWidth={width} tabindex="0" role="region" aria-label="{bookByNo(at.b)![ui.lang]} {at.c}">
+  {#if loaded && !rows.length}<p class="none">{t(`${trs.map((x) => app.translations.find((y) => y.id === x)?.name).join(', ')} enthält dieses Buch nicht. Oben kannst du eine andere Übersetzung wählen.`, `${trs.map((x) => app.translations.find((y) => y.id === x)?.name).join(', ')} does not contain this book. Choose another translation above.`)}</p>{/if}
   {#snippet vnum(id: number)}<button class="vn" class:noted={noted.has(id)} aria-label="{t('Vers', 'Verse')} {id % 1000}" onclick={(e) => pick(e, id)}>{id % 1000}</button>{/snippet}
   {#if single}
     <article class="read flow" class:hebrew={trs[0] === 20}>
@@ -148,6 +149,7 @@
   </div>
 {/if}
 <style>
+  .none { color: var(--soft); max-width: 44ch; }
   .where { font: 700 20px/1.2 var(--serif); padding: 5px 9px; border-radius: 7px; } .where:hover { background: var(--well); }
   .icon { font-size: 21px; line-height: 1; } .modes { margin-left: auto; display: flex; } .trs { font-weight: 600; font-size: 14px; }
   .veil { position: absolute; inset: 0; z-index: 20; }
